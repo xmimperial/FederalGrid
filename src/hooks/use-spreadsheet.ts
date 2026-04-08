@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { GridState, CellData, evaluateFormula, getColumnLabel, SelectionRange, CellPosition } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -35,8 +35,9 @@ export function useSpreadsheet() {
 
       const nextGrid = { ...prev, [cellId]: updated };
 
+      // Re-evaluate all formulas in the grid to handle dependencies
       Object.keys(nextGrid).forEach(key => {
-        if (nextGrid[key].formula.startsWith('=')) {
+        if (nextGrid[key].formula && nextGrid[key].formula.startsWith('=')) {
           nextGrid[key].value = evaluateFormula(nextGrid[key].formula, nextGrid);
         }
       });
@@ -51,15 +52,24 @@ export function useSpreadsheet() {
     
     if (shiftKey && selectedCell) {
       setSelectionRange({ start: selectedCell, end: pos });
+      setEditingCell(null);
     } else {
       setSelectedCell(pos);
       setSelectionRange({ start: pos, end: pos });
+      // Single tap to edit
+      setEditingCell(pos);
     }
   }, [selectedCell]);
 
   const handleCellMouseEnter = useCallback((row: number, col: number) => {
     if (isSelecting && selectedCell) {
-      setSelectionRange({ start: selectedCell, end: { row, col } });
+      const pos = { row, col };
+      setSelectionRange({ start: selectedCell, end: pos });
+      
+      // If we are selecting a range (dragging), we shouldn't be editing
+      if (selectedCell.row !== row || selectedCell.col !== col) {
+        setEditingCell(null);
+      }
     }
   }, [isSelecting, selectedCell]);
 
@@ -89,6 +99,11 @@ export function useSpreadsheet() {
         const nextPos = { row: nextRow, col };
         setSelectedCell(nextPos);
         setSelectionRange({ start: nextPos, end: nextPos });
+        // Don't auto-edit on enter to move down, just select
+        return;
+      }
+      if (e.key === 'Escape') {
+        setEditingCell(null);
         return;
       }
       return;
@@ -98,9 +113,12 @@ export function useSpreadsheet() {
       const nextPos = { row: nextRow, col: nextCol };
       if (shift) {
         setSelectionRange(prev => prev ? { ...prev, end: nextPos } : { start: selectedCell, end: nextPos });
+        setEditingCell(null);
       } else {
         setSelectedCell(nextPos);
         setSelectionRange({ start: nextPos, end: nextPos });
+        // Optional: enable editing on arrow move? Usually arrow just selects.
+        // But user wants "Tap to write", which we handle in MouseDown.
       }
     };
 
@@ -135,8 +153,13 @@ export function useSpreadsheet() {
         break;
       case 'Backspace':
       case 'Delete':
-        // If range, delete all. For now, just current
         updateCell(row, col, { value: '', formula: '' });
+        break;
+      default:
+        // Start editing on alphanumeric key press if not already editing
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          setEditingCell(selectedCell);
+        }
         break;
     }
   }, [selectedCell, editingCell, rows, cols, updateCell]);

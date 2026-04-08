@@ -32,12 +32,18 @@ export function Cell({
   useEffect(() => {
     if (isEditing && inputRef.current) {
       inputRef.current.focus();
+      // Only select if it's a "normal" edit, 
+      // but standard behavior is to select all on start
       inputRef.current.select();
     }
   }, [isEditing]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' || e.key === 'Tab') {
+      // Propagation is handled by hook
+      onBlur();
+    }
+    if (e.key === 'Escape') {
       onBlur();
     }
   };
@@ -45,9 +51,9 @@ export function Cell({
   return (
     <div 
       className={cn(
-        "grid-cell flex items-center px-1 text-sm overflow-hidden whitespace-nowrap cursor-cell",
-        isInRange && "bg-primary/10",
-        isSelected && "cell-selected",
+        "grid-cell flex items-center px-1 text-sm overflow-hidden whitespace-nowrap cursor-cell transition-all duration-75",
+        isInRange && "bg-primary/5",
+        isSelected && "cell-selected ring-2 ring-primary ring-inset z-20 shadow-sm",
         data.bold && "font-bold",
         data.italic && "italic",
       )}
@@ -58,7 +64,7 @@ export function Cell({
       {isEditing ? (
         <input 
           ref={inputRef}
-          className="absolute inset-0 w-full h-full border-none outline-none px-1 font-normal z-20"
+          className="absolute inset-0 w-full h-full border-none outline-none px-1 font-normal z-30 bg-white"
           defaultValue={data.formula || data.value}
           onBlur={(e) => {
             onUpdate(e.target.value);
