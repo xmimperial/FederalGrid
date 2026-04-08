@@ -1,8 +1,8 @@
 "use client"
 
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useMemo } from 'react';
 import { cn } from '@/lib/utils';
-import { CellData } from '@/lib/spreadsheet-engine';
+import { CellData, formatDisplayValue } from '@/lib/spreadsheet-engine';
 
 interface CellProps {
   data: CellData;
@@ -45,22 +45,39 @@ export function Cell({
     }
   };
 
+  const displayValue = useMemo(() => formatDisplayValue(data), [data]);
+
+  // Conditional Formatting Logic: Highlight values > 100
+  const conditionalStyles = useMemo(() => {
+    const num = parseFloat(data.value);
+    if (!isNaN(num) && num > 100) {
+      return {
+        color: '#b91c1c', // dark red
+        fontWeight: '700',
+        backgroundColor: '#fee2e2' // light red
+      };
+    }
+    return {};
+  }, [data.value]);
+
+  const cellStyle = {
+    backgroundColor: data.backgroundColor || conditionalStyles.backgroundColor || (isInRange ? undefined : 'white'),
+    color: data.color || conditionalStyles.color || 'inherit',
+    fontWeight: conditionalStyles.fontWeight || (data.bold ? 'bold' : 'normal')
+  };
+
   return (
     <div 
       className={cn(
         "grid-cell flex items-center px-1 text-sm overflow-hidden whitespace-nowrap cursor-cell transition-all duration-75",
         isInRange && "bg-primary/5",
         isSelected && "cell-selected ring-2 ring-primary ring-inset z-20 shadow-sm",
-        data.bold && "font-bold",
         data.italic && "italic",
         data.align === 'center' && "justify-center text-center",
         data.align === 'right' && "justify-end text-right",
         data.align === 'left' && "justify-start text-left",
       )}
-      style={{
-        backgroundColor: data.backgroundColor || (isInRange ? undefined : 'white'),
-        color: data.color || 'inherit'
-      }}
+      style={cellStyle}
       onMouseDown={(e) => onMouseDown(e.shiftKey)}
       onMouseEnter={onMouseEnter}
       onDoubleClick={onEdit}
@@ -81,7 +98,7 @@ export function Cell({
           onKeyDown={handleKeyDown}
         />
       ) : (
-        <span className="truncate w-full select-none">{data.value}</span>
+        <span className="truncate w-full select-none">{displayValue}</span>
       )}
     </div>
   );

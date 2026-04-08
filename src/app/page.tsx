@@ -110,6 +110,22 @@ export default function FederalGridPage() {
     }
   };
 
+  const setFormatType = (format: 'number' | 'currency' | 'percent' | 'text') => {
+    if (selectedCell) {
+      updateCell(selectedCell.row, selectedCell.col, { format });
+    }
+  };
+
+  const setColor = (type: 'text' | 'bg', color: string) => {
+    if (selectedCell) {
+      if (type === 'text') {
+        updateCell(selectedCell.row, selectedCell.col, { color });
+      } else {
+        updateCell(selectedCell.row, selectedCell.col, { backgroundColor: color });
+      }
+    }
+  };
+
   useEffect(() => {
     const saved = localStorage.getItem('federal-grid-data');
     if (saved) {
@@ -196,6 +212,8 @@ export default function FederalGridPage() {
           onFormatBold={toggleBold}
           onFormatItalic={toggleItalic}
           onFormatAlign={setAlignment}
+          onFormatType={setFormatType}
+          onColorChange={setColor}
         />
       </div>
       

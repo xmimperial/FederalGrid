@@ -17,9 +17,19 @@ import {
   Type,
   Palette,
   Undo2,
-  Redo2
+  Redo2,
+  DollarSign,
+  Percent,
+  Hash,
+  ChevronDown
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface ToolbarProps {
   sheetName: string;
@@ -29,6 +39,8 @@ interface ToolbarProps {
   onFormatBold: () => void;
   onFormatItalic: () => void;
   onFormatAlign: (align: 'left' | 'center' | 'right') => void;
+  onFormatType: (type: 'number' | 'currency' | 'percent' | 'text') => void;
+  onColorChange: (type: 'text' | 'bg', color: string) => void;
   onDelete: () => void;
 }
 
@@ -40,8 +52,29 @@ export function Toolbar({
   onFormatBold,
   onFormatItalic,
   onFormatAlign,
+  onFormatType,
+  onColorChange,
   onDelete
 }: ToolbarProps) {
+  const colors = [
+    { name: 'White', value: '#ffffff' },
+    { name: 'Light Gray', value: '#f3f4f6' },
+    { name: 'Yellow', value: '#fef08a' },
+    { name: 'Red', value: '#fee2e2' },
+    { name: 'Green', value: '#dcfce7' },
+    { name: 'Blue', value: '#dbeafe' },
+    { name: 'Dark Gray', value: '#374151' },
+    { name: 'Black', value: '#000000' },
+  ];
+
+  const textColors = [
+    { name: 'Black', value: '#000000' },
+    { name: 'Red', value: '#dc2626' },
+    { name: 'Green', value: '#16a34a' },
+    { name: 'Blue', value: '#2563eb' },
+    { name: 'White', value: '#ffffff' },
+  ];
+
   return (
     <div className="flex flex-col gap-1 border-b bg-white shadow-sm">
       <div className="flex items-center gap-4 px-4 py-2">
@@ -111,11 +144,60 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" title="Text Color">
-            <Type className="h-4 w-4" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="Text Color">
+                <Type className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <div className="grid grid-cols-4 gap-1 p-2">
+                {textColors.map(c => (
+                  <button
+                    key={c.value}
+                    className="h-6 w-6 rounded border border-border"
+                    style={{ backgroundColor: c.value }}
+                    onClick={() => onColorChange('text', c.value)}
+                    title={c.name}
+                  />
+                ))}
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="Fill Color">
+                <Palette className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <div className="grid grid-cols-4 gap-1 p-2">
+                {colors.map(c => (
+                  <button
+                    key={c.value}
+                    className="h-6 w-6 rounded border border-border"
+                    style={{ backgroundColor: c.value }}
+                    onClick={() => onColorChange('bg', c.value)}
+                    title={c.name}
+                  />
+                ))}
+              </div>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+
+        <div className="h-4 w-[1px] bg-border mx-1" />
+
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('currency')} title="Currency">
+            <DollarSign className="h-3.5 w-3.5 mr-1" /> $
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" title="Fill Color">
-            <Palette className="h-4 w-4" />
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('percent')} title="Percent">
+            <Percent className="h-3.5 w-3.5 mr-1" /> %
+          </Button>
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('number')} title="Number">
+            <Hash className="h-3.5 w-3.5 mr-1" /> 123
           </Button>
         </div>
 

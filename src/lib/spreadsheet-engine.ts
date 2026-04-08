@@ -1,3 +1,5 @@
+export type CellFormat = 'number' | 'currency' | 'percent' | 'date' | 'text';
+
 export type CellData = {
   value: string;
   formula: string;
@@ -6,6 +8,8 @@ export type CellData = {
   color?: string;
   backgroundColor?: string;
   align?: 'left' | 'center' | 'right';
+  format?: CellFormat;
+  precision?: number;
 };
 
 export type GridState = Record<string, CellData>;
@@ -74,6 +78,41 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
 };
 
 /**
+ * Formats a raw value based on cell settings
+ */
+export const formatDisplayValue = (data: CellData): string => {
+  const { value, format, precision = 2 } = data;
+  if (!value || Object.values(ERROR_MESSAGES).includes(value)) return value;
+  
+  const num = parseFloat(value);
+  if (isNaN(num)) return value;
+
+  switch (format) {
+    case 'currency':
+      return new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: 'USD',
+        minimumFractionDigits: precision,
+      }).format(num);
+    case 'percent':
+      return new Intl.NumberFormat('en-US', {
+        style: 'percent',
+        minimumFractionDigits: precision,
+      }).format(num / 100);
+    case 'number':
+      return num.toFixed(precision);
+    case 'date':
+      try {
+        return new Date(value).toLocaleDateString();
+      } catch {
+        return value;
+      }
+    default:
+      return value;
+  }
+};
+
+/**
  * Advanced Formula Evaluator
  */
 export const evaluateFormula = (
@@ -90,7 +129,6 @@ export const evaluateFormula = (
 
   let expression = formula.substring(1).toUpperCase();
 
-  // Helper to extract numbers from range
   const getValuesFromRange = (rangeStr: string): number[] => {
     const [start, end] = rangeStr.split(':');
     const cells = getRangeCells(start, end);
@@ -102,7 +140,6 @@ export const evaluateFormula = (
   };
 
   try {
-    // Handle Range Functions (SUM, AVG, MIN, MAX, COUNT)
     expression = expression.replace(/(SUM|AVG|MIN|MAX|COUNT)\(([A-Z]+\d+:[A-Z]+\d+)\)/g, (match, func, range) => {
       const values = getValuesFromRange(range);
       switch (func) {
@@ -115,17 +152,13 @@ export const evaluateFormula = (
       }
     });
 
-    // Handle ROUND(value, decimals)
     expression = expression.replace(/ROUND\(([^,]+),([^)]+)\)/g, (match, val, dec) => {
       const v = parseFloat(val.includes('=') ? evaluateFormula(val, grid, targetCellId, currentVisited) : val);
       const d = parseInt(dec);
       return (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toString();
     });
 
-    // Handle IF(condition, trueVal, falseVal)
-    // Simple implementation: checks for basic comparisons in the condition
     expression = expression.replace(/IF\(([^,]+),([^,]+),([^)]+)\)/g, (match, condition, trueVal, falseVal) => {
-      // Evaluate condition by replacing cell references
       const evalCondition = condition.replace(/[A-Z]+\d+/g, (ref: string) => {
         const val = grid[ref]?.value || '0';
         return isNaN(parseFloat(val)) ? `"${val}"` : val;
@@ -140,9 +173,7 @@ export const evaluateFormula = (
       }
     });
 
-    // Replace individual cell references with their evaluated values
     const cellRefs = expression.match(/[A-Z]+\d+/g) || [];
-    // Sort by length descending to avoid partial replacements (e.g., A10 replacing A1)
     cellRefs.sort((a, b) => b.length - a.length).forEach(ref => {
       const cellData = grid[ref];
       let val = '0';
@@ -155,7 +186,6 @@ export const evaluateFormula = (
         }
       }
 
-      // Check for errors propagated from dependencies
       if (Object.values(ERROR_MESSAGES).includes(val)) {
         throw new Error(val);
       }
@@ -164,12 +194,9 @@ export const evaluateFormula = (
       expression = expression.split(ref).join(isNaN(numericVal) ? `0` : numericVal.toString());
     });
 
-    // Final Math Evaluation
     if (expression.includes('/0')) return ERROR_MESSAGES.DIV_ZERO;
     
-    // Safety check for unknown characters (allowing basic math and numbers)
     if (/[^0-9.+\-*/() ]/.test(expression)) {
-      // If there are still letters, it might be an unknown function
       if (/[A-Z]/.test(expression)) return ERROR_MESSAGES.NAME;
     }
 
