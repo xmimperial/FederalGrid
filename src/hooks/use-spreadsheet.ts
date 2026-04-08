@@ -36,6 +36,7 @@ export function useSpreadsheet() {
   const [documentName, setDocumentName] = useState("Untitled Federal Document");
   const [isSelecting, setIsSelecting] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
+  const [userRole, setUserRole] = useState<'editor' | 'viewer'>('editor');
   
   const [isRowFrozen, setIsRowFrozen] = useState(false);
   const [isColFrozen, setIsColFrozen] = useState(false);
@@ -61,7 +62,7 @@ export function useSpreadsheet() {
   }, []);
 
   const undo = useCallback(() => {
-    if (history.length === 0) return;
+    if (history.length === 0 || userRole === 'viewer') return;
     
     const previous = history[history.length - 1];
     const newHistory = history.slice(0, history.length - 1);
@@ -69,10 +70,10 @@ export function useSpreadsheet() {
     setFuture(prev => [workbook, ...prev.slice(0, HISTORY_LIMIT - 1)]);
     setHistory(newHistory);
     setWorkbook(previous);
-  }, [history, workbook]);
+  }, [history, workbook, userRole]);
 
   const redo = useCallback(() => {
-    if (future.length === 0) return;
+    if (future.length === 0 || userRole === 'viewer') return;
     
     const next = future[0];
     const newFuture = future.slice(1);
@@ -80,7 +81,7 @@ export function useSpreadsheet() {
     setHistory(prev => [...prev.slice(-(HISTORY_LIMIT - 1)), workbook]);
     setFuture(newFuture);
     setWorkbook(next);
-  }, [future, workbook]);
+  }, [future, workbook, userRole]);
 
   const reEvaluateWorkbook = useCallback((nextWorkbook: WorkbookState): WorkbookState => {
     const finalWorkbook: WorkbookState = {};
@@ -105,12 +106,18 @@ export function useSpreadsheet() {
 
   const updateCell = useCallback((row: number, col: number, data: Partial<CellData>) => {
     const cellId = `${getColumnLabel(col)}${row + 1}`;
+    const activeGrid = workbook[activeSheetName] || {};
+    const currentCell = activeGrid[cellId];
+
+    // Check permissions
+    if (userRole === 'viewer') return;
+    if (currentCell?.locked && !('locked' in data)) return; // Only allow updating 'locked' status if locked
     
     setWorkbook((prevWorkbook) => {
       pushToHistory(prevWorkbook);
 
-      const activeGrid = prevWorkbook[activeSheetName] || {};
-      const current = activeGrid[cellId] || { value: '', formula: '' };
+      const grid = prevWorkbook[activeSheetName] || {};
+      const current = grid[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
       
       if (data.formula !== undefined) {
@@ -134,23 +141,25 @@ export function useSpreadsheet() {
 
       const nextWorkbook = { 
         ...prevWorkbook, 
-        [activeSheetName]: { ...activeGrid, [cellId]: updated } 
+        [activeSheetName]: { ...grid, [cellId]: updated } 
       };
 
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, workbook, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const sortRows = useCallback((colIdx: number, direction: 'asc' | 'desc') => {
+    if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
       const sortedGrid = sortGridData(prev[activeSheetName], rows, cols, colIdx, direction);
       const nextWorkbook = { ...prev, [activeSheetName]: sortedGrid };
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, rows, cols, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, rows, cols, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const insertRow = useCallback((index: number) => {
+    if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
@@ -177,9 +186,10 @@ export function useSpreadsheet() {
       setRows(r => r + 1);
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const deleteRow = useCallback((index: number) => {
+    if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
@@ -207,9 +217,10 @@ export function useSpreadsheet() {
       setRows(r => Math.max(1, r - 1));
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const insertCol = useCallback((index: number) => {
+    if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
@@ -237,9 +248,10 @@ export function useSpreadsheet() {
       setCols(c => c + 1);
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const deleteCol = useCallback((index: number) => {
+    if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
@@ -268,10 +280,10 @@ export function useSpreadsheet() {
       setCols(c => Math.max(1, c - 1));
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const mergeCells = useCallback(() => {
-    if (!selectionRange) return;
+    if (!selectionRange || userRole === 'viewer') return;
     const { start, end } = selectionRange;
     const minRow = Math.min(start.row, end.row);
     const maxRow = Math.max(start.row, end.row);
@@ -312,10 +324,10 @@ export function useSpreadsheet() {
       nextWorkbook[activeSheetName] = nextGrid;
       return nextWorkbook;
     });
-  }, [selectionRange, activeSheetName, pushToHistory]);
+  }, [selectionRange, userRole, activeSheetName, pushToHistory]);
 
   const unmergeCells = useCallback(() => {
-    if (!selectedCell) return;
+    if (!selectedCell || userRole === 'viewer') return;
     const masterId = `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}`;
     
     setWorkbook(prev => {
@@ -347,17 +359,18 @@ export function useSpreadsheet() {
       nextWorkbook[activeSheetName] = nextGrid;
       return nextWorkbook;
     });
-  }, [selectedCell, activeSheetName, pushToHistory]);
+  }, [selectedCell, userRole, activeSheetName, pushToHistory]);
 
   const addSheet = useCallback(() => {
+    if (userRole === 'viewer') return;
     pushToHistory(workbook);
     const newName = `Sheet${Object.keys(workbook).length + 1}`;
     setWorkbook(prev => ({ ...prev, [newName]: {} }));
     setActiveSheetName(newName);
-  }, [workbook, pushToHistory]);
+  }, [workbook, userRole, pushToHistory]);
 
   const removeSheet = useCallback((name: string) => {
-    if (Object.keys(workbook).length <= 1) return;
+    if (Object.keys(workbook).length <= 1 || userRole === 'viewer') return;
     pushToHistory(workbook);
     setWorkbook(prev => {
       const next = { ...prev };
@@ -367,10 +380,10 @@ export function useSpreadsheet() {
     if (activeSheetName === name) {
       setActiveSheetName(Object.keys(workbook).find(n => n !== name) || DEFAULT_SHEET);
     }
-  }, [workbook, activeSheetName, pushToHistory]);
+  }, [workbook, activeSheetName, userRole, pushToHistory]);
 
   const renameSheet = useCallback((oldName: string, newName: string) => {
-    if (!newName || (workbook[newName] && oldName !== newName)) return;
+    if (!newName || (workbook[newName] && oldName !== newName) || userRole === 'viewer') return;
     pushToHistory(workbook);
     setWorkbook(prev => {
       const next = { ...prev };
@@ -379,7 +392,7 @@ export function useSpreadsheet() {
       return next;
     });
     if (activeSheetName === oldName) setActiveSheetName(newName);
-  }, [workbook, activeSheetName, pushToHistory]);
+  }, [workbook, activeSheetName, userRole, pushToHistory]);
 
   const handleCellMouseDown = useCallback((row: number, col: number, shiftKey: boolean) => {
     const pos = { row, col };
@@ -423,6 +436,7 @@ export function useSpreadsheet() {
   }, [grid, rows, cols, documentName]);
 
   const importCSV = useCallback((file: File) => {
+    if (userRole === 'viewer') return;
     const reader = new FileReader();
     reader.onload = (e) => {
       const content = e.target?.result as string;
@@ -436,7 +450,7 @@ export function useSpreadsheet() {
       }
     };
     reader.readAsText(file);
-  }, [workbook, activeSheetName, pushToHistory, reEvaluateWorkbook]);
+  }, [workbook, activeSheetName, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const handleKeyDown = useCallback((e: any) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
@@ -453,6 +467,8 @@ export function useSpreadsheet() {
     if (!selectedCell) return;
 
     const { row, col } = selectedCell;
+    const cellId = `${getColumnLabel(col)}${row + 1}`;
+    const cell = grid[cellId];
 
     if (editingCell) {
       if (e.key === 'Tab') {
@@ -496,26 +512,35 @@ export function useSpreadsheet() {
       case 'ArrowDown': e.preventDefault(); moveSelection(Math.min(rows - 1, row + 1), col, e.shiftKey); break;
       case 'ArrowLeft': e.preventDefault(); moveSelection(row, Math.max(0, col - 1), e.shiftKey); break;
       case 'ArrowRight': e.preventDefault(); moveSelection(row, Math.min(cols - 1, col + 1), e.shiftKey); break;
-      case 'Enter': e.preventDefault(); setEditingCell(selectedCell); break;
+      case 'Enter': 
+        if (userRole === 'editor' && !cell?.locked) {
+          e.preventDefault(); 
+          setEditingCell(selectedCell); 
+        }
+        break;
       case 'Tab': 
         e.preventDefault();
-        const nextCol = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
-        const nextPos = { row, col: nextCol };
-        setSelectedCell(nextPos);
-        setSelectionRange({ start: nextPos, end: nextPos });
-        setEditingCell(nextPos);
+        const nextColTab = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
+        const nextPosTab = { row, col: nextColTab };
+        setSelectedCell(nextPosTab);
+        setSelectionRange({ start: nextPosTab, end: nextPosTab });
+        if (userRole === 'editor' && !grid[`${getColumnLabel(nextColTab)}${row + 1}`]?.locked) {
+          setEditingCell(nextPosTab);
+        }
         break;
       case 'Backspace':
       case 'Delete':
-        updateCell(row, col, { value: '', formula: '' });
+        if (userRole === 'editor' && !cell?.locked) {
+          updateCell(row, col, { value: '', formula: '' });
+        }
         break;
       default:
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && userRole === 'editor' && !cell?.locked) {
           setEditingCell(selectedCell);
         }
         break;
     }
-  }, [selectedCell, editingCell, rows, cols, updateCell, undo, redo]);
+  }, [selectedCell, editingCell, rows, cols, updateCell, undo, redo, grid, userRole]);
 
   return {
     workbook,
@@ -530,6 +555,7 @@ export function useSpreadsheet() {
     editingCell,
     documentName,
     filterQuery,
+    userRole,
     isRowFrozen,
     isColFrozen,
     setIsRowFrozen,
@@ -537,6 +563,7 @@ export function useSpreadsheet() {
     setFilterQuery,
     setDocumentName,
     setActiveSheetName,
+    setUserRole,
     addSheet,
     removeSheet,
     renameSheet,
@@ -556,8 +583,8 @@ export function useSpreadsheet() {
     setWorkbook,
     undo,
     redo,
-    canUndo: history.length > 0,
-    canRedo: future.length > 0,
+    canUndo: history.length > 0 && userRole === 'editor',
+    canRedo: future.length > 0 && userRole === 'editor',
     exportCSV,
     importCSV
   };

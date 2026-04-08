@@ -35,7 +35,13 @@ import {
   SortDesc,
   MessageSquarePlus,
   ShieldCheck,
-  Paintbrush
+  Paintbrush,
+  Lock,
+  Unlock,
+  ShieldAlert,
+  ShieldEllipsis,
+  Eye,
+  PenTool
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -45,9 +51,12 @@ import {
   DropdownMenuTrigger,
   DropdownMenuSeparator,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import { useRef } from "react";
 import { CellType, ValidationRule, ConditionalRule } from "@/lib/spreadsheet-engine";
+import { Badge } from "@/components/ui/badge";
 
 interface ToolbarProps {
   sheetName: string;
@@ -73,6 +82,10 @@ interface ToolbarProps {
   onAddNote: () => void;
   onAddValidation: (rule: ValidationRule) => void;
   onAddConditionalRule: (rule: ConditionalRule) => void;
+  onToggleLock: () => void;
+  userRole: 'editor' | 'viewer';
+  onRoleChange: (role: 'editor' | 'viewer') => void;
+  isCellLocked: boolean;
   filterQuery: string;
   onFilterChange: (query: string) => void;
   canUndo: boolean;
@@ -103,12 +116,17 @@ export function Toolbar({
   onAddNote,
   onAddValidation,
   onAddConditionalRule,
+  onToggleLock,
+  userRole,
+  onRoleChange,
+  isCellLocked,
   filterQuery,
   onFilterChange,
   canUndo,
   canRedo
 }: ToolbarProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const isViewer = userRole === 'viewer';
   
   const colors = [
     { name: 'White', value: '#ffffff' },
@@ -185,9 +203,31 @@ export function Toolbar({
         <Input 
           value={sheetName}
           onChange={(e) => onSheetNameChange(e.target.value)}
+          disabled={isViewer}
           className="max-w-[240px] h-8 border-transparent hover:border-border focus:border-primary transition-all font-medium text-sm"
           placeholder="Untitled Spreadsheet"
         />
+        
+        <div className="flex items-center gap-2 ml-4">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="h-8 text-xs font-semibold gap-2">
+                {userRole === 'editor' ? <PenTool className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                Role: {userRole.charAt(0).toUpperCase() + userRole.slice(1)}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuLabel>Permissions</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioGroup value={userRole} onValueChange={(v) => onRoleChange(v as any)}>
+                <DropdownMenuRadioItem value="editor">Editor (Full Access)</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="viewer">Viewer (Read Only)</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {isViewer && <Badge variant="secondary" className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200">Read Only Mode</Badge>}
+        </div>
+
         <div className="ml-auto flex items-center gap-1">
           <input 
             type="file" 
@@ -196,18 +236,22 @@ export function Toolbar({
             accept=".csv" 
             className="hidden" 
           />
-          <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()} title="Import CSV">
-            <Upload className="h-4 w-4 mr-1 text-primary" /> Import
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onNew} title="New Document">
-            <Plus className="h-4 w-4 mr-1 text-primary" /> New
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onSave} title="Save Document">
-            <Save className="h-4 w-4 mr-1 text-primary" /> Save
-          </Button>
-          <Button variant="ghost" size="sm" onClick={onDelete} title="Delete Sheet" className="text-destructive hover:bg-destructive/10">
-            <Trash2 className="h-4 w-4" />
-          </Button>
+          {!isViewer && (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()} title="Import CSV">
+                <Upload className="h-4 w-4 mr-1 text-primary" /> Import
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onNew} title="New Document">
+                <Plus className="h-4 w-4 mr-1 text-primary" /> New
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onSave} title="Save Document">
+                <Save className="h-4 w-4 mr-1 text-primary" /> Save
+              </Button>
+              <Button variant="ghost" size="sm" onClick={onDelete} title="Delete Sheet" className="text-destructive hover:bg-destructive/10">
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </>
+          )}
         </div>
       </div>
       
@@ -215,10 +259,10 @@ export function Toolbar({
 
       <div className="flex items-center gap-1 px-4 py-1.5 overflow-x-auto bg-muted/20">
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUndo} disabled={!canUndo || isViewer} title="Undo (Ctrl+Z)">
             <Undo2 className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRedo} disabled={!canRedo || isViewer} title="Redo (Ctrl+Y)">
             <Redo2 className="h-4 w-4" />
           </Button>
         </div>
@@ -227,7 +271,7 @@ export function Toolbar({
 
         <div className="flex items-center gap-0.5">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger asChild disabled={isViewer}>
               <Button variant="ghost" size="icon" className="h-8 w-8" title="Row Operations">
                 <Rows className="h-4 w-4" />
               </Button>
@@ -244,7 +288,7 @@ export function Toolbar({
           </DropdownMenu>
 
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger asChild disabled={isViewer}>
               <Button variant="ghost" size="icon" className="h-8 w-8" title="Column Operations">
                 <Columns className="h-4 w-4" />
               </Button>
@@ -264,10 +308,10 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onSort('asc')} title="Sort Ascending">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onSort('asc')} disabled={isViewer} title="Sort Ascending">
             <SortAsc className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onSort('desc')} title="Sort Descending">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onSort('desc')} disabled={isViewer} title="Sort Descending">
             <SortDesc className="h-4 w-4" />
           </Button>
         </div>
@@ -275,10 +319,10 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
         
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onFormatBold} title="Bold (Ctrl+B)">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onFormatBold} disabled={isViewer} title="Bold (Ctrl+B)">
             <Bold className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onFormatItalic} title="Italic (Ctrl+I)">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onFormatItalic} disabled={isViewer} title="Italic (Ctrl+I)">
             <Italic className="h-4 w-4" />
           </Button>
         </div>
@@ -286,13 +330,13 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onFormatAlign('left')} title="Align Left">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onFormatAlign('left')} disabled={isViewer} title="Align Left">
             <AlignLeft className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onFormatAlign('center')} title="Align Center">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onFormatAlign('center')} disabled={isViewer} title="Align Center">
             <AlignCenter className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onFormatAlign('right')} title="Align Right">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onFormatAlign('right')} disabled={isViewer} title="Align Right">
             <AlignRight className="h-4 w-4" />
           </Button>
         </div>
@@ -300,10 +344,10 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onMerge} title="Merge Selected Cells">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onMerge} disabled={isViewer} title="Merge Selected Cells">
             <Merge className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUnmerge} title="Unmerge Cell">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUnmerge} disabled={isViewer} title="Unmerge Cell">
             <Split className="h-4 w-4" />
           </Button>
         </div>
@@ -311,14 +355,24 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onAddNote} title="Add Comment / Note">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onAddNote} disabled={isViewer} title="Add Comment / Note">
             <MessageSquarePlus className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={promptValidation} title="Data Validation">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={promptValidation} disabled={isViewer} title="Data Validation">
             <ShieldCheck className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={promptConditional} title="Conditional Formatting">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={promptConditional} disabled={isViewer} title="Conditional Formatting">
             <Paintbrush className="h-4 w-4" />
+          </Button>
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            className={`h-8 w-8 ${isCellLocked ? 'text-amber-600 bg-amber-50' : ''}`} 
+            onClick={onToggleLock} 
+            disabled={isViewer} 
+            title={isCellLocked ? "Unlock Cell" : "Lock Cell (Editor Only)"}
+          >
+            {isCellLocked ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
           </Button>
         </div>
 
@@ -326,7 +380,7 @@ export function Toolbar({
 
         <div className="flex items-center gap-0.5">
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger asChild disabled={isViewer}>
               <Button variant="ghost" size="icon" className="h-8 w-8" title="Cell Type">
                 <ALargeSmall className="h-4 w-4" />
               </Button>
@@ -356,7 +410,7 @@ export function Toolbar({
           </DropdownMenu>
 
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger asChild disabled={isViewer}>
               <Button variant="ghost" size="icon" className="h-8 w-8" title="Text Color">
                 <Type className="h-4 w-4" />
               </Button>
@@ -377,7 +431,7 @@ export function Toolbar({
           </DropdownMenu>
 
           <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+            <DropdownMenuTrigger asChild disabled={isViewer}>
               <Button variant="ghost" size="icon" className="h-8 w-8" title="Fill Color">
                 <Palette className="h-4 w-4" />
               </Button>
@@ -401,13 +455,13 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('currency')} title="Currency">
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('currency')} disabled={isViewer} title="Currency">
             <DollarSign className="h-3.5 w-3.5 mr-1" /> $
           </Button>
-          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('percent')} title="Percent">
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('percent')} disabled={isViewer} title="Percent">
             <Percent className="h-3.5 w-3.5 mr-1" /> %
           </Button>
-          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('number')} title="Number">
+          <Button variant="ghost" size="sm" className="h-8 px-2 text-xs" onClick={() => onFormatType('number')} disabled={isViewer} title="Number">
             <Hash className="h-3.5 w-3.5 mr-1" /> 123
           </Button>
         </div>

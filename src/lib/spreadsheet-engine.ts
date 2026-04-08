@@ -37,6 +37,7 @@ export type CellData = {
   note?: string;
   validation?: ValidationRule;
   conditionalRules?: ConditionalRule[];
+  locked?: boolean;
 };
 
 export type GridState = Record<string, CellData>;

@@ -17,7 +17,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Lock } from 'lucide-react';
 
 interface CellProps {
   data: CellData;
@@ -29,6 +29,7 @@ interface CellProps {
   onEdit: () => void;
   onUpdate: (value: string) => void;
   onBlur: () => void;
+  isReadOnly?: boolean;
 }
 
 export function Cell({
@@ -40,9 +41,11 @@ export function Cell({
   onMouseEnter,
   onEdit,
   onUpdate,
-  onBlur
+  onBlur,
+  isReadOnly = false
 }: CellProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const effectivelyLocked = data.locked || isReadOnly;
 
   useEffect(() => {
     if (isEditing && inputRef.current && data.type !== 'checkbox' && data.type !== 'dropdown') {
@@ -71,6 +74,8 @@ export function Cell({
   };
 
   const renderEditor = () => {
+    if (effectivelyLocked) return null;
+
     if (data.type === 'checkbox') {
       return (
         <div className="flex items-center justify-center w-full h-full bg-white z-30">
@@ -140,13 +145,21 @@ export function Cell({
               data.align === 'center' && "justify-center text-center",
               data.align === 'right' && "justify-end text-right",
               data.align === 'left' && "justify-start text-left",
-              !isValid && "border-2 border-destructive/50 ring-2 ring-destructive/20"
+              !isValid && "border-2 border-destructive/50 ring-2 ring-destructive/20",
+              data.locked && "bg-slate-50/50"
             )}
             style={cellStyle}
             onMouseDown={(e) => onMouseDown(e.shiftKey)}
             onMouseEnter={onMouseEnter}
-            onDoubleClick={onEdit}
+            onDoubleClick={() => !effectivelyLocked && onEdit()}
           >
+            {/* Lock Indicator */}
+            {data.locked && (
+              <div className="absolute top-0 left-0 p-0.5 opacity-30">
+                <Lock className="h-2 w-2" />
+              </div>
+            )}
+
             {/* Note Indicator */}
             {data.note && (
               <div className="absolute top-0 right-0 w-0 h-0 border-t-[6px] border-l-[6px] border-l-transparent border-t-primary z-10" />
@@ -159,12 +172,16 @@ export function Cell({
               </div>
             )}
 
-            {isEditing ? (
+            {isEditing && !effectivelyLocked ? (
               renderEditor()
             ) : (
               <span className="truncate w-full select-none">
                 {data.type === 'checkbox' ? (
-                  <Checkbox checked={data.value === 'true'} className="pointer-events-none mx-auto block" />
+                  <Checkbox 
+                    checked={data.value === 'true'} 
+                    disabled={effectivelyLocked}
+                    className={cn("pointer-events-none mx-auto block", effectivelyLocked && "opacity-50")} 
+                  />
                 ) : (
                   displayValue
                 )}
@@ -172,8 +189,14 @@ export function Cell({
             )}
           </div>
         </TooltipTrigger>
-        {(data.note || !isValid) && (
+        {(data.note || !isValid || data.locked) && (
           <TooltipContent className="max-w-[200px] break-words">
+            {data.locked && (
+              <div className="mb-2 flex items-center gap-1.5 text-amber-600 font-semibold">
+                <Lock className="h-3 w-3" />
+                <span className="text-[10px]">Protected Cell</span>
+              </div>
+            )}
             {!isValid && (
               <div className="mb-2">
                 <p className="text-xs font-bold text-destructive">Invalid Input:</p>

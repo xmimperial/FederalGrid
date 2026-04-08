@@ -7,7 +7,7 @@ import { Cell } from '@/components/spreadsheet/Cell';
 import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, X, LayoutGrid, Check, MessageSquarePlus } from 'lucide-react';
+import { Plus, X, LayoutGrid, Check, MessageSquarePlus, ShieldCheck, ShieldAlert } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Menubar,
@@ -34,6 +34,7 @@ export default function FederalGridPage() {
     editingCell,
     documentName,
     filterQuery,
+    userRole,
     isRowFrozen,
     isColFrozen,
     setIsRowFrozen,
@@ -41,6 +42,7 @@ export default function FederalGridPage() {
     setFilterQuery,
     setDocumentName,
     setActiveSheetName,
+    setUserRole,
     addSheet,
     removeSheet,
     renameSheet,
@@ -165,32 +167,32 @@ export default function FederalGridPage() {
           <MenubarMenu>
             <MenubarTrigger className="text-xs h-7">File</MenubarTrigger>
             <MenubarContent>
-              <MenubarItem onClick={handleNew}>New <MenubarShortcut>⌘N</MenubarShortcut></MenubarItem>
-              <MenubarItem onClick={handleSave}>Save <MenubarShortcut>⌘S</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={handleNew} disabled={userRole === 'viewer'}>New <MenubarShortcut>⌘N</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={handleSave} disabled={userRole === 'viewer'}>Save <MenubarShortcut>⌘S</MenubarShortcut></MenubarItem>
               <MenubarSeparator />
               <MenubarItem onClick={exportCSV}>Export CSV</MenubarItem>
               <MenubarSeparator />
-              <MenubarItem className="text-destructive" onClick={handleDelete}>Delete Document</MenubarItem>
+              <MenubarItem className="text-destructive" onClick={handleDelete} disabled={userRole === 'viewer'}>Delete Document</MenubarItem>
             </MenubarContent>
           </MenubarMenu>
           <MenubarMenu>
             <MenubarTrigger className="text-xs h-7">Edit</MenubarTrigger>
             <MenubarContent>
-              <MenubarItem onClick={undo} disabled={!canUndo}>Undo <MenubarShortcut>⌘Z</MenubarShortcut></MenubarItem>
-              <MenubarItem onClick={redo} disabled={!canRedo}>Redo <MenubarShortcut>⌘Y</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={undo} disabled={!canUndo || userRole === 'viewer'}>Undo <MenubarShortcut>⌘Z</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={redo} disabled={!canRedo || userRole === 'viewer'}>Redo <MenubarShortcut>⌘Y</MenubarShortcut></MenubarItem>
               <MenubarSeparator />
-              <MenubarItem onClick={handleAddNote} disabled={!selectedCell}>
+              <MenubarItem onClick={handleAddNote} disabled={!selectedCell || userRole === 'viewer'}>
                 <MessageSquarePlus className="h-4 w-4 mr-2" /> Add Comment / Note
               </MenubarItem>
               <MenubarSeparator />
-              <MenubarItem onClick={mergeCells}>Merge Selected Cells</MenubarItem>
-              <MenubarItem onClick={unmergeCells}>Unmerge Cell</MenubarItem>
+              <MenubarItem onClick={mergeCells} disabled={userRole === 'viewer'}>Merge Selected Cells</MenubarItem>
+              <MenubarItem onClick={unmergeCells} disabled={userRole === 'viewer'}>Unmerge Cell</MenubarItem>
               <MenubarSeparator />
-              <MenubarItem onClick={() => selectedCell && insertRow(selectedCell.row + 1)}>Insert Row Above</MenubarItem>
-              <MenubarItem onClick={() => selectedCell && deleteRow(selectedCell.row + 1)} className="text-destructive">Delete Selected Row</MenubarItem>
+              <MenubarItem onClick={() => selectedCell && insertRow(selectedCell.row + 1)} disabled={userRole === 'viewer'}>Insert Row Above</MenubarItem>
+              <MenubarItem onClick={() => selectedCell && deleteRow(selectedCell.row + 1)} disabled={userRole === 'viewer'} className="text-destructive">Delete Selected Row</MenubarItem>
               <MenubarSeparator />
-              <MenubarItem onClick={() => selectedCell && insertCol(selectedCell.col)}>Insert Column Left</MenubarItem>
-              <MenubarItem onClick={() => selectedCell && deleteCol(selectedCell.col)} className="text-destructive">Delete Selected Column</MenubarItem>
+              <MenubarItem onClick={() => selectedCell && insertCol(selectedCell.col)} disabled={userRole === 'viewer'}>Insert Column Left</MenubarItem>
+              <MenubarItem onClick={() => selectedCell && deleteCol(selectedCell.col)} disabled={userRole === 'viewer'} className="text-destructive">Delete Selected Column</MenubarItem>
             </MenubarContent>
           </MenubarMenu>
           <MenubarMenu>
@@ -225,6 +227,10 @@ export default function FederalGridPage() {
             const currentRules = activeCellData.conditionalRules || [];
             updateCell(selectedCell.row, selectedCell.col, { conditionalRules: [...currentRules, rule] });
           }}
+          onToggleLock={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { locked: !activeCellData.locked })}
+          userRole={userRole}
+          onRoleChange={setUserRole}
+          isCellLocked={activeCellData.locked || false}
           onRowOp={(op) => {
             if (!selectedCell) return;
             if (op === 'insert') insertRow(selectedCell.row + 1);
@@ -323,6 +329,7 @@ export default function FederalGridPage() {
                       onEdit={() => setEditingCell({ row: r, col: c })}
                       onUpdate={(val) => updateCell(r, c, { value: val })}
                       onBlur={() => setEditingCell(null)}
+                      isReadOnly={userRole === 'viewer'}
                     />
                   </div>
                 );
@@ -334,7 +341,7 @@ export default function FederalGridPage() {
 
       <div className="bg-white border-t h-10 flex items-center px-2 gap-1 overflow-x-auto select-none">
         <div className="flex items-center gap-1 border-r pr-2 mr-2">
-          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={addSheet}>
+          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={addSheet} disabled={userRole === 'viewer'}>
             <Plus className="h-4 w-4" />
           </Button>
           <LayoutGrid className="h-4 w-4 text-muted-foreground ml-1" />
@@ -344,7 +351,7 @@ export default function FederalGridPage() {
           <div 
             key={name}
             onClick={() => setActiveSheetName(name)}
-            onDoubleClick={() => setRenamingSheet(name)}
+            onDoubleClick={() => userRole === 'editor' && setRenamingSheet(name)}
             className={cn(
               "flex items-center h-full px-4 text-xs font-medium cursor-pointer border-r border-t-2 border-t-transparent transition-all",
               activeSheetName === name ? "bg-primary/5 text-primary border-t-primary" : "hover:bg-muted text-muted-foreground"
@@ -369,7 +376,7 @@ export default function FederalGridPage() {
             ) : (
               <span>{name}</span>
             )}
-            {sheetNames.length > 1 && (
+            {sheetNames.length > 1 && userRole === 'editor' && (
               <X 
                 className="h-3 w-3 ml-2 opacity-0 hover:opacity-100 transition-opacity" 
                 onClick={(e) => {
@@ -385,8 +392,8 @@ export default function FederalGridPage() {
       <div className="bg-muted px-4 py-1 text-[10px] text-muted-foreground flex items-center justify-between border-t select-none">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
-            <div className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
-            Connected to Federal Grid
+            <div className={`h-2 w-2 rounded-full ${userRole === 'editor' ? 'bg-green-500' : 'bg-amber-500'} animate-pulse`} />
+            {userRole === 'editor' ? 'Full Access' : 'Read Only Mode'}
           </span>
           <span>federal apex shop Online Suite</span>
         </div>
