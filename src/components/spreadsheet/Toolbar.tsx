@@ -31,7 +31,7 @@ export function Toolbar({
           <div className="bg-primary p-1.5 rounded-md">
             <FileText className="h-5 w-5 text-white" />
           </div>
-          <span className="font-bold text-lg text-primary tracking-tight">FederalGrid</span>
+          <span className="font-bold text-lg text-primary tracking-tight">FederalApexDocument</span>
         </div>
         <div className="h-6 w-[1px] bg-border" />
         <Input 

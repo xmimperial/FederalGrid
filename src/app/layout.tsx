@@ -3,7 +3,7 @@ import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 
 export const metadata: Metadata = {
-  title: 'FederalGrid - Apex Document Suite',
+  title: 'FederalApexDocument - Apex Document Suite',
   description: 'Professional enterprise spreadsheet solution by Federal Apex.',
 };
 
