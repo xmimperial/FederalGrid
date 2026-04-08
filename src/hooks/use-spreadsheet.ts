@@ -10,7 +10,8 @@ import {
   CellPosition,
   GridState,
   generateCSV,
-  parseCSV
+  parseCSV,
+  CellType
 } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -103,6 +104,13 @@ export function useSpreadsheet() {
           updated.formula = data.value;
           updated.value = evaluateFormula(updated.formula, prevWorkbook, activeSheetName, cellId);
         }
+      }
+
+      // Type-based automatic value correction
+      if (updated.type === 'number' && isNaN(parseFloat(updated.value)) && !updated.formula) {
+        updated.value = '0';
+      } else if (updated.type === 'checkbox' && updated.value !== 'true' && updated.value !== 'false') {
+        updated.value = 'false';
       }
 
       const nextWorkbook = { 

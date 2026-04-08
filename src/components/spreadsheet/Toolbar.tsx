@@ -21,7 +21,11 @@ import {
   DollarSign,
   Percent,
   Hash,
-  Upload
+  Upload,
+  Calendar,
+  CheckSquare,
+  ChevronDownSquare,
+  ALargeSmall
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -29,8 +33,11 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  DropdownMenuSeparator,
+  DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { useRef } from "react";
+import { CellType } from "@/lib/spreadsheet-engine";
 
 interface ToolbarProps {
   sheetName: string;
@@ -41,6 +48,7 @@ interface ToolbarProps {
   onFormatItalic: () => void;
   onFormatAlign: (align: 'left' | 'center' | 'right') => void;
   onFormatType: (type: 'number' | 'currency' | 'percent' | 'text') => void;
+  onCellTypeChange: (type: CellType, options?: string[]) => void;
   onColorChange: (type: 'text' | 'bg', color: string) => void;
   onDelete: () => void;
   onUndo: () => void;
@@ -60,6 +68,7 @@ export function Toolbar({
   onFormatItalic,
   onFormatAlign,
   onFormatType,
+  onCellTypeChange,
   onColorChange,
   onDelete,
   onUndo,
@@ -177,6 +186,36 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="Cell Type">
+                <ALargeSmall className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">Selection Type</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => onCellTypeChange('text')}>
+                <ALargeSmall className="h-4 w-4 mr-2" /> Text
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onCellTypeChange('number')}>
+                <Hash className="h-4 w-4 mr-2" /> Number
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onCellTypeChange('date')}>
+                <Calendar className="h-4 w-4 mr-2" /> Date
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onCellTypeChange('checkbox')}>
+                <CheckSquare className="h-4 w-4 mr-2" /> Checkbox
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => {
+                const opts = prompt("Enter dropdown options (comma separated):", "Option 1, Option 2, Option 3");
+                if (opts) onCellTypeChange('dropdown', opts.split(',').map(s => s.trim()));
+              }}>
+                <ChevronDownSquare className="h-4 w-4 mr-2" /> Dropdown
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="ghost" size="icon" className="h-8 w-8" title="Text Color">

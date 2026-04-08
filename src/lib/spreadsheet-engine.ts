@@ -1,8 +1,11 @@
 export type CellFormat = 'number' | 'currency' | 'percent' | 'date' | 'text';
+export type CellType = 'text' | 'number' | 'date' | 'checkbox' | 'dropdown';
 
 export type CellData = {
   value: string;
   formula: string;
+  type?: CellType;
+  options?: string[]; // For dropdown types
   bold?: boolean;
   italic?: boolean;
   color?: string;
@@ -79,9 +82,12 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
 };
 
 export const formatDisplayValue = (data: CellData): string => {
-  const { value, format, precision = 2 } = data;
+  const { value, format, type, precision = 2 } = data;
   if (!value || Object.values(ERROR_MESSAGES).includes(value)) return value;
   
+  // If it's a checkbox, we don't display "true/false" text usually, but for formatting we might
+  if (type === 'checkbox') return value === 'true' ? '✓' : '';
+
   const num = parseFloat(value);
   if (isNaN(num)) return value;
 

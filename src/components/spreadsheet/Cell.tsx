@@ -3,6 +3,14 @@
 import { useRef, useEffect, useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { CellData, formatDisplayValue } from '@/lib/spreadsheet-engine';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 interface CellProps {
   data: CellData;
@@ -30,11 +38,11 @@ export function Cell({
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (isEditing && inputRef.current) {
+    if (isEditing && inputRef.current && data.type !== 'checkbox' && data.type !== 'dropdown') {
       inputRef.current.focus();
       inputRef.current.select();
     }
-  }, [isEditing]);
+  }, [isEditing, data.type]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === 'Tab') {
@@ -47,14 +55,13 @@ export function Cell({
 
   const displayValue = useMemo(() => formatDisplayValue(data), [data]);
 
-  // Conditional Formatting Logic: Highlight values > 100
   const conditionalStyles = useMemo(() => {
     const num = parseFloat(data.value);
     if (!isNaN(num) && num > 100) {
       return {
-        color: '#b91c1c', // dark red
+        color: '#b91c1c',
         fontWeight: '700',
-        backgroundColor: '#fee2e2' // light red
+        backgroundColor: '#fee2e2'
       };
     }
     return {};
@@ -64,6 +71,63 @@ export function Cell({
     backgroundColor: data.backgroundColor || conditionalStyles.backgroundColor || (isInRange ? undefined : 'white'),
     color: data.color || conditionalStyles.color || 'inherit',
     fontWeight: conditionalStyles.fontWeight || (data.bold ? 'bold' : 'normal')
+  };
+
+  const renderEditor = () => {
+    if (data.type === 'checkbox') {
+      return (
+        <div className="flex items-center justify-center w-full h-full bg-white z-30">
+          <Checkbox 
+            checked={data.value === 'true'} 
+            onCheckedChange={(checked) => {
+              onUpdate(checked ? 'true' : 'false');
+              onBlur();
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (data.type === 'dropdown' && data.options && data.options.length > 0) {
+      return (
+        <div className="absolute inset-0 w-full h-full bg-white z-30">
+          <Select 
+            value={data.value} 
+            onValueChange={(val) => {
+              onUpdate(val);
+              onBlur();
+            }}
+          >
+            <SelectTrigger className="h-full border-none shadow-none focus:ring-0 px-1 py-0 rounded-none">
+              <SelectValue placeholder="Select..." />
+            </SelectTrigger>
+            <SelectContent>
+              {data.options.map(opt => (
+                <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      );
+    }
+
+    return (
+      <input 
+        ref={inputRef}
+        type={data.type === 'number' ? 'number' : data.type === 'date' ? 'date' : 'text'}
+        className={cn(
+          "absolute inset-0 w-full h-full border-none outline-none px-1 font-normal z-30 bg-white",
+          data.align === 'center' && "text-center",
+          data.align === 'right' && "text-right",
+        )}
+        defaultValue={data.formula || data.value}
+        onBlur={(e) => {
+          onUpdate(e.target.value);
+          onBlur();
+        }}
+        onKeyDown={handleKeyDown}
+      />
+    );
   };
 
   return (
@@ -83,22 +147,15 @@ export function Cell({
       onDoubleClick={onEdit}
     >
       {isEditing ? (
-        <input 
-          ref={inputRef}
-          className={cn(
-            "absolute inset-0 w-full h-full border-none outline-none px-1 font-normal z-30 bg-white",
-            data.align === 'center' && "text-center",
-            data.align === 'right' && "text-right",
-          )}
-          defaultValue={data.formula || data.value}
-          onBlur={(e) => {
-            onUpdate(e.target.value);
-            onBlur();
-          }}
-          onKeyDown={handleKeyDown}
-        />
+        renderEditor()
       ) : (
-        <span className="truncate w-full select-none">{displayValue}</span>
+        <span className="truncate w-full select-none">
+          {data.type === 'checkbox' ? (
+            <Checkbox checked={data.value === 'true'} className="pointer-events-none mx-auto block" />
+          ) : (
+            displayValue
+          )}
+        </span>
       )}
     </div>
   );

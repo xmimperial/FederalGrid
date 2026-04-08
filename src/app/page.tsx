@@ -179,6 +179,7 @@ export default function FederalGridPage() {
           onFormatItalic={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { italic: !activeCellData.italic })}
           onFormatAlign={(align) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { align })}
           onFormatType={(format) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { format })}
+          onCellTypeChange={(type, options) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { type, options })}
           onColorChange={(type, color) => selectedCell && updateCell(selectedCell.row, selectedCell.col, type === 'text' ? { color } : { backgroundColor: color })}
         />
       </div>
