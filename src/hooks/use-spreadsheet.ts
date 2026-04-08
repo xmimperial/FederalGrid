@@ -1,7 +1,7 @@
 "use client"
 
-import { useState, useCallback, useEffect } from 'react';
-import { GridState, CellData, evaluateFormula, getColumnLabel } from '@/lib/spreadsheet-engine';
+import { useState, useCallback, useMemo } from 'react';
+import { GridState, CellData, evaluateFormula, getColumnLabel, SelectionRange, CellPosition } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
 const INITIAL_COLS = 26;
@@ -10,9 +10,11 @@ export function useSpreadsheet() {
   const [grid, setGrid] = useState<GridState>({});
   const [rows, setRows] = useState(INITIAL_ROWS);
   const [cols, setCols] = useState(INITIAL_COLS);
-  const [selectedCell, setSelectedCell] = useState<{ row: number; col: number } | null>(null);
-  const [editingCell, setEditingCell] = useState<{ row: number; col: number } | null>(null);
+  const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
+  const [selectionRange, setSelectionRange] = useState<SelectionRange | null>(null);
+  const [editingCell, setEditingCell] = useState<CellPosition | null>(null);
   const [sheetName, setSheetName] = useState("Untitled Federal Document");
+  const [isSelecting, setIsSelecting] = useState(false);
 
   const updateCell = useCallback((row: number, col: number, data: Partial<CellData>) => {
     const cellId = `${getColumnLabel(col)}${row + 1}`;
@@ -20,11 +22,9 @@ export function useSpreadsheet() {
       const current = prev[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
       
-      // If formula is set, evaluate it
       if (data.formula !== undefined) {
         updated.value = evaluateFormula(data.formula, prev);
       } else if (data.value !== undefined) {
-        // If direct value is set and it's not a formula, clear the formula
         if (!data.value.startsWith('=')) {
           updated.formula = '';
         } else {
@@ -35,8 +35,6 @@ export function useSpreadsheet() {
 
       const nextGrid = { ...prev, [cellId]: updated };
 
-      // Re-evaluate all formulas that might depend on this cell
-      // (Simplified approach: re-evaluate everything that has a formula)
       Object.keys(nextGrid).forEach(key => {
         if (nextGrid[key].formula.startsWith('=')) {
           nextGrid[key].value = evaluateFormula(nextGrid[key].formula, nextGrid);
@@ -47,48 +45,81 @@ export function useSpreadsheet() {
     });
   }, []);
 
+  const handleCellMouseDown = useCallback((row: number, col: number, shiftKey: boolean) => {
+    const pos = { row, col };
+    setIsSelecting(true);
+    
+    if (shiftKey && selectedCell) {
+      setSelectionRange({ start: selectedCell, end: pos });
+    } else {
+      setSelectedCell(pos);
+      setSelectionRange({ start: pos, end: pos });
+    }
+  }, [selectedCell]);
+
+  const handleCellMouseEnter = useCallback((row: number, col: number) => {
+    if (isSelecting && selectedCell) {
+      setSelectionRange({ start: selectedCell, end: { row, col } });
+    }
+  }, [isSelecting, selectedCell]);
+
+  const handleMouseUp = useCallback(() => {
+    setIsSelecting(false);
+  }, []);
+
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
     if (!selectedCell) return;
 
     const { row, col } = selectedCell;
 
-    // Handle Tab and Enter keys even when editing to move selection and commit
     if (editingCell) {
       if (e.key === 'Tab') {
         e.preventDefault();
-        const nextCell = e.shiftKey 
-          ? { row, col: Math.max(0, col - 1) } 
-          : { row, col: Math.min(cols - 1, col + 1) };
-        setSelectedCell(nextCell);
-        setEditingCell(nextCell); // Immediately start editing the next cell
+        const nextCol = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
+        const nextPos = { row, col: nextCol };
+        setSelectedCell(nextPos);
+        setSelectionRange({ start: nextPos, end: nextPos });
+        setEditingCell(nextPos);
         return;
       }
       if (e.key === 'Enter') {
         e.preventDefault();
         setEditingCell(null);
-        setSelectedCell({ row: Math.min(rows - 1, row + 1), col });
+        const nextRow = Math.min(rows - 1, row + 1);
+        const nextPos = { row: nextRow, col };
+        setSelectedCell(nextPos);
+        setSelectionRange({ start: nextPos, end: nextPos });
         return;
       }
-      // Let other keys be handled by the input field
       return;
     }
+
+    const moveSelection = (nextRow: number, nextCol: number, shift: boolean) => {
+      const nextPos = { row: nextRow, col: nextCol };
+      if (shift) {
+        setSelectionRange(prev => prev ? { ...prev, end: nextPos } : { start: selectedCell, end: nextPos });
+      } else {
+        setSelectedCell(nextPos);
+        setSelectionRange({ start: nextPos, end: nextPos });
+      }
+    };
 
     switch (e.key) {
       case 'ArrowUp':
         e.preventDefault();
-        setSelectedCell({ row: Math.max(0, row - 1), col });
+        moveSelection(Math.max(0, row - 1), col, e.shiftKey);
         break;
       case 'ArrowDown':
         e.preventDefault();
-        setSelectedCell({ row: Math.min(rows - 1, row + 1), col });
+        moveSelection(Math.min(rows - 1, row + 1), col, e.shiftKey);
         break;
       case 'ArrowLeft':
         e.preventDefault();
-        setSelectedCell({ row, col: Math.max(0, col - 1) });
+        moveSelection(row, Math.max(0, col - 1), e.shiftKey);
         break;
       case 'ArrowRight':
         e.preventDefault();
-        setSelectedCell({ row, col: Math.min(cols - 1, col + 1) });
+        moveSelection(row, Math.min(cols - 1, col + 1), e.shiftKey);
         break;
       case 'Enter':
         e.preventDefault();
@@ -96,14 +127,15 @@ export function useSpreadsheet() {
         break;
       case 'Tab':
         e.preventDefault();
-        const nextCell = e.shiftKey 
-          ? { row, col: Math.max(0, col - 1) } 
-          : { row, col: Math.min(cols - 1, col + 1) };
-        setSelectedCell(nextCell);
-        setEditingCell(nextCell);
+        const nextCol = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
+        const nextPos = { row, col: nextCol };
+        setSelectedCell(nextPos);
+        setSelectionRange({ start: nextPos, end: nextPos });
+        setEditingCell(nextPos);
         break;
       case 'Backspace':
       case 'Delete':
+        // If range, delete all. For now, just current
         updateCell(row, col, { value: '', formula: '' });
         break;
     }
@@ -114,12 +146,15 @@ export function useSpreadsheet() {
     rows,
     cols,
     selectedCell,
+    selectionRange,
     editingCell,
     sheetName,
     setSheetName,
-    setSelectedCell,
     setEditingCell,
     updateCell,
+    handleCellMouseDown,
+    handleCellMouseEnter,
+    handleMouseUp,
     handleKeyDown,
     setRows,
     setCols,

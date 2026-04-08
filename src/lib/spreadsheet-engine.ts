@@ -8,6 +8,13 @@ export type CellData = {
 
 export type GridState = Record<string, CellData>;
 
+export type CellPosition = { row: number; col: number };
+
+export type SelectionRange = {
+  start: CellPosition;
+  end: CellPosition;
+};
+
 export const getColumnLabel = (index: number): string => {
   let label = '';
   while (index >= 0) {
@@ -23,7 +30,16 @@ export const parseCellReference = (ref: string): { col: string; row: number } | 
   return { col: match[1], row: parseInt(match[2], 10) };
 };
 
-const getRangeCells = (startRef: string, endRef: string): string[] => {
+export const isCellInRange = (row: number, col: number, range: SelectionRange | null): boolean => {
+  if (!range) return false;
+  const minRow = Math.min(range.start.row, range.end.row);
+  const maxRow = Math.max(range.start.row, range.end.row);
+  const minCol = Math.min(range.start.col, range.end.col);
+  const maxCol = Math.max(range.start.col, range.end.col);
+  return row >= minRow && row <= maxRow && col >= minCol && col <= maxCol;
+};
+
+export const getRangeCells = (startRef: string, endRef: string): string[] => {
   const start = parseCellReference(startRef);
   const end = parseCellReference(endRef);
   if (!start || !end) return [];
@@ -75,7 +91,6 @@ export const evaluateFormula = (formula: string, grid: GridState): string => {
   let expression = content;
   const cellRefs = content.match(/[A-Z]+\d+/g) || [];
   
-  // Sort cell refs by length descending to avoid partial replacements (e.g., A1 replacing A11 partially)
   cellRefs.sort((a, b) => b.length - a.length).forEach(ref => {
     const val = grid[ref]?.value || '0';
     const numericVal = isNaN(parseFloat(val)) ? 0 : parseFloat(val);
@@ -83,9 +98,6 @@ export const evaluateFormula = (formula: string, grid: GridState): string => {
   });
 
   try {
-    // Simple math evaluation
-    // Note: Function construction is used for simple arithmetic expression evaluation
-    // In a production app, use a dedicated expression parser like mathjs.
     const result = new Function(`return ${expression}`)();
     return result.toString();
   } catch (e) {

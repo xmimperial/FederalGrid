@@ -4,9 +4,8 @@ import { useSpreadsheet } from '@/hooks/use-spreadsheet';
 import { Toolbar } from '@/components/spreadsheet/Toolbar';
 import { FormulaBar } from '@/components/spreadsheet/FormulaBar';
 import { Cell } from '@/components/spreadsheet/Cell';
-import { getColumnLabel } from '@/lib/spreadsheet-engine';
-import { ScrollArea } from '@/components/ui/scroll-area';
-import { useEffect } from 'react';
+import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
+import { useEffect, useMemo } from 'react';
 import { useToast } from '@/hooks/use-toast';
 
 export default function FederalGridPage() {
@@ -15,12 +14,15 @@ export default function FederalGridPage() {
     rows,
     cols,
     selectedCell,
+    selectionRange,
     editingCell,
     sheetName,
     setSheetName,
-    setSelectedCell,
     setEditingCell,
     updateCell,
+    handleCellMouseDown,
+    handleCellMouseEnter,
+    handleMouseUp,
     handleKeyDown,
     setGrid
   } = useSpreadsheet();
@@ -29,6 +31,35 @@ export default function FederalGridPage() {
 
   const activeCellId = selectedCell ? `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}` : '';
   const activeCellData = activeCellId ? (grid[activeCellId] || { value: '', formula: '' }) : { value: '', formula: '' };
+
+  const stats = useMemo(() => {
+    if (!selectionRange) return { sum: 0, avg: 0, count: 0 };
+    
+    let sum = 0;
+    let count = 0;
+    
+    const minRow = Math.min(selectionRange.start.row, selectionRange.end.row);
+    const maxRow = Math.max(selectionRange.start.row, selectionRange.end.row);
+    const minCol = Math.min(selectionRange.start.col, selectionRange.end.col);
+    const maxCol = Math.max(selectionRange.start.col, selectionRange.end.col);
+
+    for (let r = minRow; r <= maxRow; r++) {
+      for (let c = minCol; c <= maxCol; c++) {
+        const id = `${getColumnLabel(c)}${r + 1}`;
+        const val = parseFloat(grid[id]?.value || '');
+        if (!isNaN(val)) {
+          sum += val;
+          count++;
+        }
+      }
+    }
+    
+    return {
+      sum: sum,
+      avg: count > 0 ? sum / count : 0,
+      count: count
+    };
+  }, [selectionRange, grid]);
 
   const handleSave = () => {
     localStorage.setItem('federal-grid-data', JSON.stringify({ sheetName, grid }));
@@ -75,14 +106,18 @@ export default function FederalGridPage() {
         console.error("Failed to load saved document", e);
       }
     }
-  }, []);
+  }, [setGrid, setSheetName]);
 
-  // Keyboard navigation listener
   useEffect(() => {
     const onKeyDown = (e: any) => handleKeyDown(e);
+    const onMouseUp = () => handleMouseUp();
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleKeyDown]);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [handleKeyDown, handleMouseUp]);
 
   return (
     <div className="flex flex-col h-screen bg-background overflow-hidden">
@@ -111,28 +146,24 @@ export default function FederalGridPage() {
           className="spreadsheet-grid absolute"
           style={{ '--cols': cols } as React.CSSProperties}
         >
-          {/* Top Left Empty Cell */}
           <div className="header-cell sticky top-0 left-0 z-30"></div>
           
-          {/* Column Headers */}
           {Array.from({ length: cols }).map((_, i) => (
             <div key={`col-${i}`} className="header-cell sticky top-0 z-20">
               {getColumnLabel(i)}
             </div>
           ))}
 
-          {/* Rows */}
           {Array.from({ length: rows }).map((_, r) => (
             <div key={`row-container-${r}`} className="contents">
-              {/* Row Header */}
               <div className="header-cell sticky left-0 z-20">
                 {r + 1}
               </div>
               
-              {/* Data Cells */}
               {Array.from({ length: cols }).map((_, c) => {
                 const id = `${getColumnLabel(c)}${r + 1}`;
                 const isSelected = selectedCell?.row === r && selectedCell?.col === c;
+                const isInRange = isCellInRange(r, c, selectionRange);
                 const isEditing = editingCell?.row === r && editingCell?.col === c;
                 
                 return (
@@ -140,8 +171,10 @@ export default function FederalGridPage() {
                     key={id}
                     data={grid[id] || { value: '', formula: '' }}
                     isSelected={isSelected}
+                    isInRange={isInRange}
                     isEditing={isEditing}
-                    onSelect={() => setSelectedCell({ row: r, col: c })}
+                    onMouseDown={(shift) => handleCellMouseDown(r, c, shift)}
+                    onMouseEnter={() => handleCellMouseEnter(r, c)}
                     onEdit={() => setEditingCell({ row: r, col: c })}
                     onUpdate={(val) => updateCell(r, c, { value: val })}
                     onBlur={() => setEditingCell(null)}
@@ -161,8 +194,13 @@ export default function FederalGridPage() {
         <div className="flex items-center gap-4">
           <span>{rows} Rows x {cols} Columns</span>
           <div className="h-3 w-[1px] bg-border" />
-          <span>Average: -</span>
-          <span>Sum: -</span>
+          {stats.count > 0 && (
+            <>
+              <span>Count: {stats.count}</span>
+              <span>Average: {stats.avg.toFixed(2)}</span>
+              <span>Sum: {stats.sum}</span>
+            </>
+          )}
         </div>
       </div>
     </div>
