@@ -13,6 +13,7 @@ export type CellData = {
 };
 
 export type GridState = Record<string, CellData>;
+export type WorkbookState = Record<string, GridState>;
 
 export type CellPosition = { row: number; col: number };
 
@@ -77,9 +78,6 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
   return cells;
 };
 
-/**
- * Formats a raw value based on cell settings
- */
 export const formatDisplayValue = (data: CellData): string => {
   const { value, format, precision = 2 } = data;
   if (!value || Object.values(ERROR_MESSAGES).includes(value)) return value;
@@ -113,25 +111,29 @@ export const formatDisplayValue = (data: CellData): string => {
 };
 
 /**
- * Advanced Formula Evaluator
+ * Advanced Formula Evaluator with Workbook (Multi-Sheet) support
  */
 export const evaluateFormula = (
   formula: string, 
-  grid: GridState, 
+  workbook: WorkbookState,
+  activeSheetName: string,
   targetCellId: string, 
   visited: Set<string> = new Set()
 ): string => {
   if (!formula.startsWith('=')) return formula;
-  if (visited.has(targetCellId)) return ERROR_MESSAGES.CIRCULAR;
+  
+  const fullRef = `${activeSheetName}!${targetCellId}`;
+  if (visited.has(fullRef)) return ERROR_MESSAGES.CIRCULAR;
 
   const currentVisited = new Set(visited);
-  currentVisited.add(targetCellId);
+  currentVisited.add(fullRef);
 
   let expression = formula.substring(1).toUpperCase();
 
-  const getValuesFromRange = (rangeStr: string): number[] => {
+  const getValuesFromRange = (rangeStr: string, sheetName: string): number[] => {
     const [start, end] = rangeStr.split(':');
     const cells = getRangeCells(start, end);
+    const grid = workbook[sheetName] || {};
     return cells.map(cell => {
       const val = grid[cell]?.value || '0';
       const num = parseFloat(val);
@@ -140,8 +142,10 @@ export const evaluateFormula = (
   };
 
   try {
-    expression = expression.replace(/(SUM|AVG|MIN|MAX|COUNT)\(([A-Z]+\d+:[A-Z]+\d+)\)/g, (match, func, range) => {
-      const values = getValuesFromRange(range);
+    // Handle ranges with optional sheet name: SUM(Sheet1!A1:B5) or SUM(A1:B5)
+    expression = expression.replace(/([A-Z0-9_]+!)?([SUM|AVG|MIN|MAX|COUNT]+)\(([A-Z]+\d+:[A-Z]+\d+)\)/g, (match, sheetPart, func, range) => {
+      const sheetName = sheetPart ? sheetPart.replace('!', '') : activeSheetName;
+      const values = getValuesFromRange(range, sheetName);
       switch (func) {
         case 'SUM': return values.reduce((a, b) => a + b, 0).toString();
         case 'AVG': return values.length > 0 ? (values.reduce((a, b) => a + b, 0) / values.length).toString() : '0';
@@ -153,13 +157,15 @@ export const evaluateFormula = (
     });
 
     expression = expression.replace(/ROUND\(([^,]+),([^)]+)\)/g, (match, val, dec) => {
-      const v = parseFloat(val.includes('=') ? evaluateFormula(val, grid, targetCellId, currentVisited) : val);
+      const v = parseFloat(val.includes('=') ? evaluateFormula(val, workbook, activeSheetName, targetCellId, currentVisited) : val);
       const d = parseInt(dec);
       return (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toString();
     });
 
     expression = expression.replace(/IF\(([^,]+),([^,]+),([^)]+)\)/g, (match, condition, trueVal, falseVal) => {
-      const evalCondition = condition.replace(/[A-Z]+\d+/g, (ref: string) => {
+      const evalCondition = condition.replace(/([A-Z0-9_]+!)?([A-Z]+\d+)/g, (match, sheetPart, ref) => {
+        const sheetName = sheetPart ? sheetPart.replace('!', '') : activeSheetName;
+        const grid = workbook[sheetName] || {};
         const val = grid[ref]?.value || '0';
         return isNaN(parseFloat(val)) ? `"${val}"` : val;
       });
@@ -173,14 +179,25 @@ export const evaluateFormula = (
       }
     });
 
-    const cellRefs = expression.match(/[A-Z]+\d+/g) || [];
-    cellRefs.sort((a, b) => b.length - a.length).forEach(ref => {
+    // Handle single cell references: Sheet1!A1 or A1
+    const cellRefs = expression.match(/([A-Z0-9_]+!)?([A-Z]+\d+)/g) || [];
+    cellRefs.sort((a, b) => b.length - a.length).forEach(match => {
+      const parts = match.split('!');
+      let sheetName = activeSheetName;
+      let ref = match;
+      
+      if (parts.length > 1) {
+        sheetName = parts[0];
+        ref = parts[1];
+      }
+
+      const grid = workbook[sheetName] || {};
       const cellData = grid[ref];
       let val = '0';
       
       if (cellData) {
         if (cellData.formula && cellData.formula.startsWith('=')) {
-          val = evaluateFormula(cellData.formula, grid, ref, currentVisited);
+          val = evaluateFormula(cellData.formula, workbook, sheetName, ref, currentVisited);
         } else {
           val = cellData.value || '0';
         }
@@ -191,7 +208,7 @@ export const evaluateFormula = (
       }
 
       const numericVal = parseFloat(val);
-      expression = expression.split(ref).join(isNaN(numericVal) ? `0` : numericVal.toString());
+      expression = expression.split(match).join(isNaN(numericVal) ? `0` : numericVal.toString());
     });
 
     if (expression.includes('/0')) return ERROR_MESSAGES.DIV_ZERO;
