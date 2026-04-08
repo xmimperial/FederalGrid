@@ -156,7 +156,7 @@ export default function FederalGridPage() {
       <div className="bg-muted px-4 py-1 text-[10px] text-muted-foreground flex items-center justify-between border-t select-none">
         <div className="flex items-center gap-4">
           <span>Ready</span>
-          <span>Federal Security Level: Document Apex</span>
+          <span>federal apex shop Online Suite</span>
         </div>
         <div className="flex items-center gap-4">
           <span>{rows} Rows x {cols} Columns</span>
