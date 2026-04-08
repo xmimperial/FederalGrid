@@ -30,7 +30,10 @@ import {
   Split,
   Rows,
   Columns,
-  MinusCircle
+  MinusCircle,
+  SortAsc,
+  SortDesc,
+  Filter
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -64,6 +67,9 @@ interface ToolbarProps {
   onImportCSV: (file: File) => void;
   onRowOp: (op: 'insert' | 'delete') => void;
   onColOp: (op: 'insert' | 'delete') => void;
+  onSort: (direction: 'asc' | 'desc') => void;
+  filterQuery: string;
+  onFilterChange: (query: string) => void;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -88,6 +94,9 @@ export function Toolbar({
   onImportCSV,
   onRowOp,
   onColOp,
+  onSort,
+  filterQuery,
+  onFilterChange,
   canUndo,
   canRedo
 }: ToolbarProps) {
@@ -209,6 +218,17 @@ export function Toolbar({
           </DropdownMenu>
         </div>
         
+        <div className="h-4 w-[1px] bg-border mx-1" />
+
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onSort('asc')} title="Sort Ascending">
+            <SortAsc className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onSort('desc')} title="Sort Descending">
+            <SortDesc className="h-4 w-4" />
+          </Button>
+        </div>
+
         <div className="h-4 w-[1px] bg-border mx-1" />
         
         <div className="flex items-center gap-0.5">
@@ -339,7 +359,12 @@ export function Toolbar({
         
         <div className="flex-1 flex items-center gap-2 px-2 text-xs text-muted-foreground bg-white/50 rounded h-8 border border-border/50">
           <Search className="h-3.5 w-3.5" />
-          <input className="bg-transparent border-none outline-none w-full" placeholder="Find in federal document archives..." />
+          <input 
+            className="bg-transparent border-none outline-none w-full" 
+            placeholder="Filter data..." 
+            value={filterQuery}
+            onChange={(e) => onFilterChange(e.target.value)}
+          />
         </div>
         
         <div className="ml-2">

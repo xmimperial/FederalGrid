@@ -28,10 +28,13 @@ export default function FederalGridPage() {
     sheetNames,
     rows,
     cols,
+    visibleRows,
     selectedCell,
     selectionRange,
     editingCell,
     documentName,
+    filterQuery,
+    setFilterQuery,
     setDocumentName,
     setActiveSheetName,
     addSheet,
@@ -45,6 +48,7 @@ export default function FederalGridPage() {
     deleteCol,
     mergeCells,
     unmergeCells,
+    sortRows,
     handleCellMouseDown,
     handleCellMouseEnter,
     handleMouseUp,
@@ -196,6 +200,11 @@ export default function FederalGridPage() {
             if (op === 'insert') insertCol(selectedCell.col);
             else deleteCol(selectedCell.col);
           }}
+          onSort={(dir) => {
+            if (selectedCell) sortRows(selectedCell.col, dir);
+          }}
+          filterQuery={filterQuery}
+          onFilterChange={setFilterQuery}
           canUndo={canUndo}
           canRedo={canRedo}
           onFormatBold={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { bold: !activeCellData.bold })}
@@ -230,7 +239,7 @@ export default function FederalGridPage() {
             </div>
           ))}
 
-          {Array.from({ length: rows }).map((_, r) => (
+          {visibleRows.map((r) => (
             <div key={`row-container-${r}`} className="contents">
               <div className="header-cell sticky left-0 z-20 bg-[#f1f3f4]">
                 {r + 1}
@@ -333,7 +342,7 @@ export default function FederalGridPage() {
           <span>federal apex shop Online Suite</span>
         </div>
         <div className="flex items-center gap-4">
-          <span>{rows} Rows x {cols} Columns</span>
+          <span>{rows} Rows x {cols} Columns {filterQuery && `(Filtered: ${visibleRows.length} shown)`}</span>
           <div className="h-3 w-[1px] bg-border" />
           {stats.count > 0 && (
             <div className="flex items-center gap-3 bg-white/50 px-2 py-0.5 rounded border border-border/50">

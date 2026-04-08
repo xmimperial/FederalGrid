@@ -13,7 +13,8 @@ import {
   parseCSV,
   CellType,
   shiftFormulaReferences,
-  getColumnIndex
+  getColumnIndex,
+  sortGridData
 } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -34,8 +35,22 @@ export function useSpreadsheet() {
   const [editingCell, setEditingCell] = useState<CellPosition | null>(null);
   const [documentName, setDocumentName] = useState("Untitled Federal Document");
   const [isSelecting, setIsSelecting] = useState(false);
+  const [filterQuery, setFilterQuery] = useState('');
 
   const grid = useMemo(() => workbook[activeSheetName] || {}, [workbook, activeSheetName]);
+
+  const visibleRows = useMemo(() => {
+    if (!filterQuery) return Array.from({ length: rows }, (_, i) => i);
+    const query = filterQuery.toLowerCase();
+    return Array.from({ length: rows }, (_, i) => i).filter(r => {
+      for (let c = 0; c < cols; c++) {
+        const id = `${getColumnLabel(c)}${r + 1}`;
+        const val = (grid[id]?.value || '').toLowerCase();
+        if (val.includes(query)) return true;
+      }
+      return false;
+    });
+  }, [rows, cols, grid, filterQuery]);
 
   const pushToHistory = useCallback((currentState: WorkbookState) => {
     setHistory(prev => [...prev.slice(-(HISTORY_LIMIT - 1)), currentState]);
@@ -122,6 +137,15 @@ export function useSpreadsheet() {
       return reEvaluateWorkbook(nextWorkbook);
     });
   }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+
+  const sortRows = useCallback((colIdx: number, direction: 'asc' | 'desc') => {
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const sortedGrid = sortGridData(prev[activeSheetName], rows, cols, colIdx, direction);
+      const nextWorkbook = { ...prev, [activeSheetName]: sortedGrid };
+      return reEvaluateWorkbook(nextWorkbook);
+    });
+  }, [activeSheetName, rows, cols, pushToHistory, reEvaluateWorkbook]);
 
   const insertRow = useCallback((index: number) => {
     setWorkbook(prev => {
@@ -497,10 +521,13 @@ export function useSpreadsheet() {
     sheetNames: Object.keys(workbook),
     rows,
     cols,
+    visibleRows,
     selectedCell,
     selectionRange,
     editingCell,
     documentName,
+    filterQuery,
+    setFilterQuery,
     setDocumentName,
     setActiveSheetName,
     addSheet,
@@ -514,6 +541,7 @@ export function useSpreadsheet() {
     deleteCol,
     mergeCells,
     unmergeCells,
+    sortRows,
     handleCellMouseDown,
     handleCellMouseEnter,
     handleMouseUp,

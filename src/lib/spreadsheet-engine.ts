@@ -329,3 +329,52 @@ export const parseCSV = (csv: string): GridState => {
 
   return grid;
 };
+
+/**
+ * Sorts the grid rows based on a specific column.
+ */
+export function sortGridData(
+  grid: GridState,
+  rows: number,
+  cols: number,
+  sortByColIdx: number,
+  direction: 'asc' | 'desc'
+): GridState {
+  // 1. Map rows to their data
+  const rowDataArray = Array.from({ length: rows }, (_, r) => {
+    const rowCells: Record<number, CellData> = {};
+    for (let c = 0; c < cols; c++) {
+      const id = `${getColumnLabel(c)}${r + 1}`;
+      if (grid[id]) rowCells[c] = grid[id];
+    }
+    return rowCells;
+  });
+
+  // 2. Sort the rows
+  rowDataArray.sort((a, b) => {
+    const valA = a[sortByColIdx]?.value || '';
+    const valB = b[sortByColIdx]?.value || '';
+
+    const numA = parseFloat(valA);
+    const numB = parseFloat(valB);
+
+    let comparison = 0;
+    if (!isNaN(numA) && !isNaN(numB)) {
+      comparison = numA - numB;
+    } else {
+      comparison = valA.localeCompare(valB);
+    }
+    return direction === 'asc' ? comparison : -comparison;
+  });
+
+  // 3. Rebuild the grid
+  const nextGrid: GridState = {};
+  rowDataArray.forEach((rowCells, newRowIdx) => {
+    Object.entries(rowCells).forEach(([colIdx, cellData]) => {
+      const newId = `${getColumnLabel(parseInt(colIdx))}${newRowIdx + 1}`;
+      nextGrid[newId] = cellData;
+    });
+  });
+
+  return nextGrid;
+}
