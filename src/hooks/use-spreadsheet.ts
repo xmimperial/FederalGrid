@@ -11,7 +11,9 @@ import {
   GridState,
   generateCSV,
   parseCSV,
-  CellType
+  CellType,
+  shiftFormulaReferences,
+  getColumnIndex
 } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -117,6 +119,126 @@ export function useSpreadsheet() {
         [activeSheetName]: { ...activeGrid, [cellId]: updated } 
       };
 
+      return reEvaluateWorkbook(nextWorkbook);
+    });
+  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+
+  const insertRow = useCallback((index: number) => {
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const nextWorkbook = { ...prev };
+      const nextGrid: GridState = {};
+
+      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+        const match = key.match(/^([A-Z]+)(\d+)$/);
+        if (!match) return;
+        const colLabel = match[1];
+        let row = parseInt(match[2], 10);
+
+        if (row > index) {
+          row += 1;
+        }
+
+        const newKey = `${colLabel}${row}`;
+        nextGrid[newKey] = {
+          ...cell,
+          formula: cell.formula ? shiftFormulaReferences(cell.formula, 'row', index, 1) : ''
+        };
+      });
+
+      nextWorkbook[activeSheetName] = nextGrid;
+      setRows(r => r + 1);
+      return reEvaluateWorkbook(nextWorkbook);
+    });
+  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+
+  const deleteRow = useCallback((index: number) => {
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const nextWorkbook = { ...prev };
+      const nextGrid: GridState = {};
+
+      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+        const match = key.match(/^([A-Z]+)(\d+)$/);
+        if (!match) return;
+        const colLabel = match[1];
+        let row = parseInt(match[2], 10);
+
+        if (row === index) return;
+        if (row > index) {
+          row -= 1;
+        }
+
+        const newKey = `${colLabel}${row}`;
+        nextGrid[newKey] = {
+          ...cell,
+          formula: cell.formula ? shiftFormulaReferences(cell.formula, 'row', index, -1) : ''
+        };
+      });
+
+      nextWorkbook[activeSheetName] = nextGrid;
+      setRows(r => Math.max(1, r - 1));
+      return reEvaluateWorkbook(nextWorkbook);
+    });
+  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+
+  const insertCol = useCallback((index: number) => {
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const nextWorkbook = { ...prev };
+      const nextGrid: GridState = {};
+
+      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+        const match = key.match(/^([A-Z]+)(\d+)$/);
+        if (!match) return;
+        let colLabel = match[1];
+        const row = match[2];
+        let colIdx = getColumnIndex(colLabel);
+
+        if (colIdx >= index) {
+          colIdx += 1;
+        }
+
+        const newKey = `${getColumnLabel(colIdx)}${row}`;
+        nextGrid[newKey] = {
+          ...cell,
+          formula: cell.formula ? shiftFormulaReferences(cell.formula, 'col', index, 1) : ''
+        };
+      });
+
+      nextWorkbook[activeSheetName] = nextGrid;
+      setCols(c => c + 1);
+      return reEvaluateWorkbook(nextWorkbook);
+    });
+  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+
+  const deleteCol = useCallback((index: number) => {
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const nextWorkbook = { ...prev };
+      const nextGrid: GridState = {};
+
+      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+        const match = key.match(/^([A-Z]+)(\d+)$/);
+        if (!match) return;
+        const colLabel = match[1];
+        const row = match[2];
+        let colIdx = getColumnIndex(colLabel);
+
+        if (colIdx === index) return;
+        if (colIdx > index) {
+          colIdx -= 1;
+        }
+
+        const newKey = `${getColumnLabel(colIdx)}${row}`;
+        nextGrid[newKey] = {
+          ...cell,
+          formula: cell.formula ? shiftFormulaReferences(cell.formula, 'col', index, -1) : ''
+        };
+      });
+
+      nextWorkbook[activeSheetName] = nextGrid;
+      setCols(c => Math.max(1, c - 1));
       return reEvaluateWorkbook(nextWorkbook);
     });
   }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
@@ -386,6 +508,10 @@ export function useSpreadsheet() {
     renameSheet,
     setEditingCell,
     updateCell,
+    insertRow,
+    deleteRow,
+    insertCol,
+    deleteCol,
     mergeCells,
     unmergeCells,
     handleCellMouseDown,

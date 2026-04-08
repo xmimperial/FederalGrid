@@ -39,6 +39,10 @@ export default function FederalGridPage() {
     renameSheet,
     setEditingCell,
     updateCell,
+    insertRow,
+    deleteRow,
+    insertCol,
+    deleteCol,
     mergeCells,
     unmergeCells,
     handleCellMouseDown,
@@ -161,9 +165,11 @@ export default function FederalGridPage() {
               <MenubarItem onClick={mergeCells}>Merge Selected Cells</MenubarItem>
               <MenubarItem onClick={unmergeCells}>Unmerge Cell</MenubarItem>
               <MenubarSeparator />
-              <MenubarItem>Cut <MenubarShortcut>⌘X</MenubarShortcut></MenubarItem>
-              <MenubarItem>Copy <MenubarShortcut>⌘C</MenubarShortcut></MenubarItem>
-              <MenubarItem>Paste <MenubarShortcut>⌘V</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={() => selectedCell && insertRow(selectedCell.row + 1)}>Insert Row Above</MenubarItem>
+              <MenubarItem onClick={() => selectedCell && deleteRow(selectedCell.row + 1)} className="text-destructive">Delete Selected Row</MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem onClick={() => selectedCell && insertCol(selectedCell.col)}>Insert Column Left</MenubarItem>
+              <MenubarItem onClick={() => selectedCell && deleteCol(selectedCell.col)} className="text-destructive">Delete Selected Column</MenubarItem>
             </MenubarContent>
           </MenubarMenu>
         </Menubar>
@@ -180,6 +186,16 @@ export default function FederalGridPage() {
           onUnmerge={unmergeCells}
           onExportCSV={exportCSV}
           onImportCSV={importCSV}
+          onRowOp={(op) => {
+            if (!selectedCell) return;
+            if (op === 'insert') insertRow(selectedCell.row + 1);
+            else deleteRow(selectedCell.row + 1);
+          }}
+          onColOp={(op) => {
+            if (!selectedCell) return;
+            if (op === 'insert') insertCol(selectedCell.col);
+            else deleteCol(selectedCell.col);
+          }}
           canUndo={canUndo}
           canRedo={canRedo}
           onFormatBold={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { bold: !activeCellData.bold })}

@@ -27,7 +27,10 @@ import {
   ChevronDownSquare,
   ALargeSmall,
   Merge,
-  Split
+  Split,
+  Rows,
+  Columns,
+  MinusCircle
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -59,6 +62,8 @@ interface ToolbarProps {
   onRedo: () => void;
   onExportCSV: () => void;
   onImportCSV: (file: File) => void;
+  onRowOp: (op: 'insert' | 'delete') => void;
+  onColOp: (op: 'insert' | 'delete') => void;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -81,6 +86,8 @@ export function Toolbar({
   onRedo,
   onExportCSV,
   onImportCSV,
+  onRowOp,
+  onColOp,
   canUndo,
   canRedo
 }: ToolbarProps) {
@@ -162,6 +169,44 @@ export function Toolbar({
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)">
             <Redo2 className="h-4 w-4" />
           </Button>
+        </div>
+        
+        <div className="h-4 w-[1px] bg-border mx-1" />
+
+        <div className="flex items-center gap-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="Row Operations">
+                <Rows className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">Rows</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => onRowOp('insert')}>
+                <Plus className="h-4 w-4 mr-2" /> Insert Row Above
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onRowOp('delete')} className="text-destructive">
+                <MinusCircle className="h-4 w-4 mr-2" /> Delete Row
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="Column Operations">
+                <Columns className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">Columns</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => onColOp('insert')}>
+                <Plus className="h-4 w-4 mr-2" /> Insert Column Left
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onColOp('delete')} className="text-destructive">
+                <MinusCircle className="h-4 w-4 mr-2" /> Delete Column
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
         
         <div className="h-4 w-[1px] bg-border mx-1" />

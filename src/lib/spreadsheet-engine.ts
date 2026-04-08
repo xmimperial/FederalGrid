@@ -45,6 +45,10 @@ export const getColumnLabel = (index: number): string => {
   return label;
 };
 
+export const getColumnIndex = (label: string): number => {
+  return label.split('').reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
+};
+
 export const parseCellReference = (ref: string): { col: string; row: number } | null => {
   const match = ref.match(/^([A-Z]+)(\d+)$/);
   if (!match) return null;
@@ -65,10 +69,8 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
   const end = parseCellReference(endRef);
   if (!start || !end) return [];
 
-  const getColIndex = (col: string) => col.split('').reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
-  
-  const startColIdx = getColIndex(start.col);
-  const endColIdx = getColIndex(end.col);
+  const startColIdx = getColumnIndex(start.col);
+  const endColIdx = getColumnIndex(end.col);
   
   const startRow = Math.min(start.row, end.row);
   const endRow = Math.max(start.row, end.row);
@@ -82,6 +84,35 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
     }
   }
   return cells;
+};
+
+/**
+ * Shifts cell references in a formula string when rows/cols are inserted or deleted.
+ */
+export const shiftFormulaReferences = (
+  formula: string,
+  type: 'row' | 'col',
+  thresholdIndex: number,
+  amount: number
+): string => {
+  if (!formula.startsWith('=')) return formula;
+
+  return formula.replace(/([A-Z]+)(\d+)/g, (match, colLabel, rowLabel) => {
+    let row = parseInt(rowLabel, 10);
+    let col = getColumnIndex(colLabel);
+
+    if (type === 'row' && row > thresholdIndex) {
+      const newRow = row + amount;
+      return newRow > 0 ? `${colLabel}${newRow}` : ERROR_MESSAGES.REF;
+    }
+
+    if (type === 'col' && col >= thresholdIndex) {
+      const newCol = col + amount;
+      return newCol >= 0 ? `${getColumnLabel(newCol)}${rowLabel}` : ERROR_MESSAGES.REF;
+    }
+
+    return match;
+  });
 };
 
 export const formatDisplayValue = (data: CellData): string => {
@@ -234,7 +265,7 @@ export const generateCSV = (grid: GridState, maxRows: number, maxCols: number): 
   Object.keys(grid).forEach(ref => {
     const parsed = parseCellReference(ref);
     if (parsed) {
-      const colIdx = parsed.col.split('').reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
+      const colIdx = getColumnIndex(parsed.col);
       const rowIdx = parsed.row - 1;
       if (grid[ref].value || grid[ref].formula) {
         lastFilledRow = Math.max(lastFilledRow, rowIdx);
