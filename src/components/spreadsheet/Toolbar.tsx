@@ -1,4 +1,3 @@
-
 "use client"
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,7 @@ import {
   DollarSign,
   Percent,
   Hash,
-  ChevronDown
+  Upload
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -31,6 +30,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useRef } from "react";
 
 interface ToolbarProps {
   sheetName: string;
@@ -45,6 +45,8 @@ interface ToolbarProps {
   onDelete: () => void;
   onUndo: () => void;
   onRedo: () => void;
+  onExportCSV: () => void;
+  onImportCSV: (file: File) => void;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -62,9 +64,13 @@ export function Toolbar({
   onDelete,
   onUndo,
   onRedo,
+  onExportCSV,
+  onImportCSV,
   canUndo,
   canRedo
 }: ToolbarProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  
   const colors = [
     { name: 'White', value: '#ffffff' },
     { name: 'Light Gray', value: '#f3f4f6' },
@@ -84,6 +90,14 @@ export function Toolbar({
     { name: 'White', value: '#ffffff' },
   ];
 
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      onImportCSV(file);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   return (
     <div className="flex flex-col gap-1 border-b bg-white shadow-sm">
       <div className="flex items-center gap-4 px-4 py-2">
@@ -101,7 +115,17 @@ export function Toolbar({
           placeholder="Untitled Spreadsheet"
         />
         <div className="ml-auto flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={onNew} title="New Sheet">
+          <input 
+            type="file" 
+            ref={fileInputRef} 
+            onChange={handleFileChange} 
+            accept=".csv" 
+            className="hidden" 
+          />
+          <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()} title="Import CSV">
+            <Upload className="h-4 w-4 mr-1 text-primary" /> Import
+          </Button>
+          <Button variant="ghost" size="sm" onClick={onNew} title="New Document">
             <Plus className="h-4 w-4 mr-1 text-primary" /> New
           </Button>
           <Button variant="ghost" size="sm" onClick={onSave} title="Save Document">
@@ -117,24 +141,10 @@ export function Toolbar({
 
       <div className="flex items-center gap-1 px-4 py-1.5 overflow-x-auto bg-muted/20">
         <div className="flex items-center gap-0.5">
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            className="h-8 w-8" 
-            onClick={onUndo}
-            disabled={!canUndo}
-            title="Undo (Ctrl+Z)"
-          >
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUndo} disabled={!canUndo} title="Undo (Ctrl+Z)">
             <Undo2 className="h-4 w-4" />
           </Button>
-          <Button 
-            variant="ghost" 
-            size="icon" 
-            className="h-8 w-8" 
-            onClick={onRedo}
-            disabled={!canRedo}
-            title="Redo (Ctrl+Y)"
-          >
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onRedo} disabled={!canRedo} title="Redo (Ctrl+Y)">
             <Redo2 className="h-4 w-4" />
           </Button>
         </div>
@@ -232,7 +242,12 @@ export function Toolbar({
         </div>
         
         <div className="ml-2">
-          <Button variant="outline" size="sm" className="h-8 text-xs font-semibold border-primary/20 text-primary hover:bg-primary/5">
+          <Button 
+            variant="outline" 
+            size="sm" 
+            className="h-8 text-xs font-semibold border-primary/20 text-primary hover:bg-primary/5"
+            onClick={onExportCSV}
+          >
             <Download className="h-3.5 w-3.5 mr-1.5" /> Export CSV
           </Button>
         </div>

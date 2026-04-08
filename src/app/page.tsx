@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useSpreadsheet } from '@/hooks/use-spreadsheet';
@@ -48,7 +47,9 @@ export default function FederalGridPage() {
     undo,
     redo,
     canUndo,
-    canRedo
+    canRedo,
+    exportCSV,
+    importCSV
   } = useSpreadsheet();
 
   const { toast } = useToast();
@@ -144,8 +145,7 @@ export default function FederalGridPage() {
               <MenubarItem onClick={handleNew}>New <MenubarShortcut>⌘N</MenubarShortcut></MenubarItem>
               <MenubarItem onClick={handleSave}>Save <MenubarShortcut>⌘S</MenubarShortcut></MenubarItem>
               <MenubarSeparator />
-              <MenubarItem>Export PDF</MenubarItem>
-              <MenubarItem>Export CSV</MenubarItem>
+              <MenubarItem onClick={exportCSV}>Export CSV</MenubarItem>
               <MenubarSeparator />
               <MenubarItem className="text-destructive" onClick={handleDelete}>Delete Document</MenubarItem>
             </MenubarContent>
@@ -171,6 +171,8 @@ export default function FederalGridPage() {
           onDelete={handleDelete}
           onUndo={undo}
           onRedo={redo}
+          onExportCSV={exportCSV}
+          onImportCSV={importCSV}
           canUndo={canUndo}
           canRedo={canRedo}
           onFormatBold={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { bold: !activeCellData.bold })}

@@ -224,3 +224,84 @@ export const evaluateFormula = (
     return ERROR_MESSAGES.ERROR;
   }
 };
+
+/**
+ * Generate CSV from GridState
+ */
+export const generateCSV = (grid: GridState, maxRows: number, maxCols: number): string => {
+  let lastFilledRow = 0;
+  let lastFilledCol = 0;
+
+  // Find the actual bounds of data
+  Object.keys(grid).forEach(ref => {
+    const parsed = parseCellReference(ref);
+    if (parsed) {
+      const colIdx = parsed.col.split('').reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
+      const rowIdx = parsed.row - 1;
+      if (grid[ref].value || grid[ref].formula) {
+        lastFilledRow = Math.max(lastFilledRow, rowIdx);
+        lastFilledCol = Math.max(lastFilledCol, colIdx);
+      }
+    }
+  });
+
+  const lines = [];
+  for (let r = 0; r <= lastFilledRow; r++) {
+    const row = [];
+    for (let c = 0; c <= lastFilledCol; c++) {
+      const id = `${getColumnLabel(c)}${r + 1}`;
+      let val = grid[id]?.value || '';
+      // Escape quotes and wrap in quotes if contains comma
+      if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+        val = `"${val.replace(/"/g, '""')}"`;
+      }
+      row.push(val);
+    }
+    lines.push(row.join(','));
+  }
+  return lines.join('\n');
+};
+
+/**
+ * Parse CSV into GridState
+ */
+export const parseCSV = (csv: string): GridState => {
+  const grid: GridState = {};
+  const lines = csv.split(/\r?\n/);
+  
+  lines.forEach((line, r) => {
+    if (!line.trim()) return;
+    
+    // Simple CSV parser that handles quoted strings
+    const cells: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    
+    for (let i = 0; i < line.length; i++) {
+      const char = line[i];
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i++;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if (char === ',' && !inQuotes) {
+        cells.push(current);
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    cells.push(current);
+
+    cells.forEach((val, c) => {
+      const id = `${getColumnLabel(c)}${r + 1}`;
+      if (val) {
+        grid[id] = { value: val.trim(), formula: '' };
+      }
+    });
+  });
+
+  return grid;
+};

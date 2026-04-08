@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useCallback, useMemo } from 'react';
@@ -9,7 +8,9 @@ import {
   getColumnLabel, 
   SelectionRange, 
   CellPosition,
-  GridState
+  GridState,
+  generateCSV,
+  parseCSV
 } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -60,11 +61,31 @@ export function useSpreadsheet() {
     setWorkbook(next);
   }, [future, workbook]);
 
+  const reEvaluateWorkbook = useCallback((nextWorkbook: WorkbookState): WorkbookState => {
+    const finalWorkbook: WorkbookState = {};
+    Object.keys(nextWorkbook).forEach(sheetName => {
+      const sheetGrid = nextWorkbook[sheetName];
+      const reEvaluatedGrid: GridState = {};
+      Object.keys(sheetGrid).forEach(key => {
+        const cell = sheetGrid[key];
+        if (cell.formula && cell.formula.startsWith('=')) {
+          reEvaluatedGrid[key] = {
+            ...cell,
+            value: evaluateFormula(cell.formula, nextWorkbook, sheetName, key)
+          };
+        } else {
+          reEvaluatedGrid[key] = cell;
+        }
+      });
+      finalWorkbook[sheetName] = reEvaluatedGrid;
+    });
+    return finalWorkbook;
+  }, []);
+
   const updateCell = useCallback((row: number, col: number, data: Partial<CellData>) => {
     const cellId = `${getColumnLabel(col)}${row + 1}`;
     
     setWorkbook((prevWorkbook) => {
-      // Save for history
       pushToHistory(prevWorkbook);
 
       const activeGrid = prevWorkbook[activeSheetName] || {};
@@ -89,27 +110,9 @@ export function useSpreadsheet() {
         [activeSheetName]: { ...activeGrid, [cellId]: updated } 
       };
 
-      const finalWorkbook: WorkbookState = {};
-      Object.keys(nextWorkbook).forEach(sheetName => {
-        const sheetGrid = nextWorkbook[sheetName];
-        const reEvaluatedGrid: GridState = {};
-        Object.keys(sheetGrid).forEach(key => {
-          const cell = sheetGrid[key];
-          if (cell.formula && cell.formula.startsWith('=')) {
-            reEvaluatedGrid[key] = {
-              ...cell,
-              value: evaluateFormula(cell.formula, nextWorkbook, sheetName, key)
-            };
-          } else {
-            reEvaluatedGrid[key] = cell;
-          }
-        });
-        finalWorkbook[sheetName] = reEvaluatedGrid;
-      });
-
-      return finalWorkbook;
+      return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, pushToHistory]);
+  }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
 
   const addSheet = useCallback(() => {
     pushToHistory(workbook);
@@ -171,15 +174,39 @@ export function useSpreadsheet() {
     setIsSelecting(false);
   }, []);
 
+  const exportCSV = useCallback(() => {
+    const csvContent = generateCSV(grid, rows, cols);
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.setAttribute('href', url);
+    link.setAttribute('download', `${documentName || 'spreadsheet'}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }, [grid, rows, cols, documentName]);
+
+  const importCSV = useCallback((file: File) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const content = e.target?.result as string;
+      if (content) {
+        const importedGrid = parseCSV(content);
+        pushToHistory(workbook);
+        setWorkbook(prev => {
+          const next = { ...prev, [activeSheetName]: importedGrid };
+          return reEvaluateWorkbook(next);
+        });
+      }
+    };
+    reader.readAsText(file);
+  }, [workbook, activeSheetName, pushToHistory, reEvaluateWorkbook]);
+
   const handleKeyDown = useCallback((e: any) => {
-    // Handle Undo/Redo Shortcuts
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
       e.preventDefault();
-      if (e.shiftKey) {
-        redo();
-      } else {
-        undo();
-      }
+      if (e.shiftKey) redo(); else undo();
       return;
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
@@ -230,27 +257,12 @@ export function useSpreadsheet() {
     };
 
     switch (e.key) {
-      case 'ArrowUp':
-        e.preventDefault();
-        moveSelection(Math.max(0, row - 1), col, e.shiftKey);
-        break;
-      case 'ArrowDown':
-        e.preventDefault();
-        moveSelection(Math.min(rows - 1, row + 1), col, e.shiftKey);
-        break;
-      case 'ArrowLeft':
-        e.preventDefault();
-        moveSelection(row, Math.max(0, col - 1), e.shiftKey);
-        break;
-      case 'ArrowRight':
-        e.preventDefault();
-        moveSelection(row, Math.min(cols - 1, col + 1), e.shiftKey);
-        break;
-      case 'Enter':
-        e.preventDefault();
-        setEditingCell(selectedCell);
-        break;
-      case 'Tab':
+      case 'ArrowUp': e.preventDefault(); moveSelection(Math.max(0, row - 1), col, e.shiftKey); break;
+      case 'ArrowDown': e.preventDefault(); moveSelection(Math.min(rows - 1, row + 1), col, e.shiftKey); break;
+      case 'ArrowLeft': e.preventDefault(); moveSelection(row, Math.max(0, col - 1), e.shiftKey); break;
+      case 'ArrowRight': e.preventDefault(); moveSelection(row, Math.min(cols - 1, col + 1), e.shiftKey); break;
+      case 'Enter': e.preventDefault(); setEditingCell(selectedCell); break;
+      case 'Tab': 
         e.preventDefault();
         const nextCol = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
         const nextPos = { row, col: nextCol };
@@ -296,6 +308,8 @@ export function useSpreadsheet() {
     undo,
     redo,
     canUndo: history.length > 0,
-    canRedo: future.length > 0
+    canRedo: future.length > 0,
+    exportCSV,
+    importCSV
   };
 }
