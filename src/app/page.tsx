@@ -7,6 +7,15 @@ import { Cell } from '@/components/spreadsheet/Cell';
 import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
 import { useEffect, useMemo } from 'react';
 import { useToast } from '@/hooks/use-toast';
+import {
+  Menubar,
+  MenubarContent,
+  MenubarItem,
+  MenubarMenu,
+  MenubarSeparator,
+  MenubarShortcut,
+  MenubarTrigger,
+} from "@/components/ui/menubar";
 
 export default function FederalGridPage() {
   const {
@@ -65,7 +74,7 @@ export default function FederalGridPage() {
     localStorage.setItem('federal-grid-data', JSON.stringify({ sheetName, grid }));
     toast({
       title: "Document Saved",
-      description: "Federal Apex Document has been successfully synchronized to the cloud.",
+      description: "Federal Apex Document has been successfully synchronized to the secure cloud.",
     });
   };
 
@@ -95,6 +104,12 @@ export default function FederalGridPage() {
     }
   };
 
+  const setAlignment = (align: 'left' | 'center' | 'right') => {
+    if (selectedCell) {
+      updateCell(selectedCell.row, selectedCell.col, { align });
+    }
+  };
+
   useEffect(() => {
     const saved = localStorage.getItem('federal-grid-data');
     if (saved) {
@@ -121,15 +136,68 @@ export default function FederalGridPage() {
 
   return (
     <div className="flex flex-col h-screen bg-background overflow-hidden">
-      <Toolbar 
-        sheetName={sheetName}
-        onSheetNameChange={setSheetName}
-        onSave={handleSave}
-        onNew={handleNew}
-        onDelete={handleDelete}
-        onFormatBold={toggleBold}
-        onFormatItalic={toggleItalic}
-      />
+      <div className="flex flex-col bg-white">
+        <Menubar className="border-none rounded-none h-9 px-2">
+          <MenubarMenu>
+            <MenubarTrigger className="text-xs h-7">File</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem onClick={handleNew}>New <MenubarShortcut>⌘N</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={handleSave}>Save <MenubarShortcut>⌘S</MenubarShortcut></MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem>Export PDF</MenubarItem>
+              <MenubarItem>Export CSV</MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem className="text-destructive" onClick={handleDelete}>Delete Document</MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+          <MenubarMenu>
+            <MenubarTrigger className="text-xs h-7">Edit</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem>Undo <MenubarShortcut>⌘Z</MenubarShortcut></MenubarItem>
+              <MenubarItem>Redo <MenubarShortcut>⌘Y</MenubarShortcut></MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem>Cut <MenubarShortcut>⌘X</MenubarShortcut></MenubarItem>
+              <MenubarItem>Copy <MenubarShortcut>⌘C</MenubarShortcut></MenubarItem>
+              <MenubarItem>Paste <MenubarShortcut>⌘V</MenubarShortcut></MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+          <MenubarMenu>
+            <MenubarTrigger className="text-xs h-7">View</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem>Show Gridlines</MenubarItem>
+              <MenubarItem>Show Formula Bar</MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+          <MenubarMenu>
+            <MenubarTrigger className="text-xs h-7">Insert</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem>Row Above</MenubarItem>
+              <MenubarItem>Row Below</MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem>Column Left</MenubarItem>
+              <MenubarItem>Column Right</MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+          <MenubarMenu>
+            <MenubarTrigger className="text-xs h-7">Help</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem>Documentation</MenubarItem>
+              <MenubarItem>About FederalApex</MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
+        </Menubar>
+        
+        <Toolbar 
+          sheetName={sheetName}
+          onSheetNameChange={setSheetName}
+          onSave={handleSave}
+          onNew={handleNew}
+          onDelete={handleDelete}
+          onFormatBold={toggleBold}
+          onFormatItalic={toggleItalic}
+          onFormatAlign={setAlignment}
+        />
+      </div>
       
       <FormulaBar 
         activeCellLabel={activeCellId}
@@ -141,22 +209,22 @@ export default function FederalGridPage() {
         }}
       />
 
-      <div className="flex-1 overflow-auto relative">
+      <div className="flex-1 overflow-auto relative bg-[#f8f9fa]">
         <div 
           className="spreadsheet-grid absolute"
           style={{ '--cols': cols } as React.CSSProperties}
         >
-          <div className="header-cell sticky top-0 left-0 z-30"></div>
+          <div className="header-cell sticky top-0 left-0 z-30 bg-[#f1f3f4]"></div>
           
           {Array.from({ length: cols }).map((_, i) => (
-            <div key={`col-${i}`} className="header-cell sticky top-0 z-20">
+            <div key={`col-${i}`} className="header-cell sticky top-0 z-20 bg-[#f1f3f4]">
               {getColumnLabel(i)}
             </div>
           ))}
 
           {Array.from({ length: rows }).map((_, r) => (
             <div key={`row-container-${r}`} className="contents">
-              <div className="header-cell sticky left-0 z-20">
+              <div className="header-cell sticky left-0 z-20 bg-[#f1f3f4]">
                 {r + 1}
               </div>
               
@@ -188,18 +256,21 @@ export default function FederalGridPage() {
 
       <div className="bg-muted px-4 py-1 text-[10px] text-muted-foreground flex items-center justify-between border-t select-none">
         <div className="flex items-center gap-4">
-          <span>Ready</span>
+          <span className="flex items-center gap-1.5">
+            <div className="h-2 w-2 rounded-full bg-green-500 animate-pulse" />
+            Connected to Federal Grid
+          </span>
           <span>federal apex shop Online Suite</span>
         </div>
         <div className="flex items-center gap-4">
           <span>{rows} Rows x {cols} Columns</span>
           <div className="h-3 w-[1px] bg-border" />
           {stats.count > 0 && (
-            <>
-              <span>Count: {stats.count}</span>
-              <span>Average: {stats.avg.toFixed(2)}</span>
-              <span>Sum: {stats.sum}</span>
-            </>
+            <div className="flex items-center gap-3 bg-white/50 px-2 py-0.5 rounded border border-border/50">
+              <span className="font-semibold">Count: {stats.count}</span>
+              <span className="font-semibold">Average: {stats.avg.toFixed(2)}</span>
+              <span className="font-semibold">Sum: {stats.sum}</span>
+            </div>
           )}
         </div>
       </div>

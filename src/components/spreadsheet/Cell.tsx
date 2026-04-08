@@ -32,15 +32,12 @@ export function Cell({
   useEffect(() => {
     if (isEditing && inputRef.current) {
       inputRef.current.focus();
-      // Only select if it's a "normal" edit, 
-      // but standard behavior is to select all on start
       inputRef.current.select();
     }
   }, [isEditing]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' || e.key === 'Tab') {
-      // Propagation is handled by hook
       onBlur();
     }
     if (e.key === 'Escape') {
@@ -56,7 +53,14 @@ export function Cell({
         isSelected && "cell-selected ring-2 ring-primary ring-inset z-20 shadow-sm",
         data.bold && "font-bold",
         data.italic && "italic",
+        data.align === 'center' && "justify-center text-center",
+        data.align === 'right' && "justify-end text-right",
+        data.align === 'left' && "justify-start text-left",
       )}
+      style={{
+        backgroundColor: data.backgroundColor || (isInRange ? undefined : 'white'),
+        color: data.color || 'inherit'
+      }}
       onMouseDown={(e) => onMouseDown(e.shiftKey)}
       onMouseEnter={onMouseEnter}
       onDoubleClick={onEdit}
@@ -64,7 +68,11 @@ export function Cell({
       {isEditing ? (
         <input 
           ref={inputRef}
-          className="absolute inset-0 w-full h-full border-none outline-none px-1 font-normal z-30 bg-white"
+          className={cn(
+            "absolute inset-0 w-full h-full border-none outline-none px-1 font-normal z-30 bg-white",
+            data.align === 'center' && "text-center",
+            data.align === 'right' && "text-right",
+          )}
           defaultValue={data.formula || data.value}
           onBlur={(e) => {
             onUpdate(e.target.value);

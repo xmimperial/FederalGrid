@@ -4,6 +4,8 @@ export type CellData = {
   bold?: boolean;
   italic?: boolean;
   color?: string;
+  backgroundColor?: string;
+  align?: 'left' | 'center' | 'right';
 };
 
 export type GridState = Record<string, CellData>;
