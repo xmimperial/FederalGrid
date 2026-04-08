@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useState, useCallback, useMemo } from 'react';
@@ -14,9 +15,13 @@ import {
 const INITIAL_ROWS = 50;
 const INITIAL_COLS = 26;
 const DEFAULT_SHEET = "Sheet1";
+const HISTORY_LIMIT = 50;
 
 export function useSpreadsheet() {
   const [workbook, setWorkbook] = useState<WorkbookState>({ [DEFAULT_SHEET]: {} });
+  const [history, setHistory] = useState<WorkbookState[]>([]);
+  const [future, setFuture] = useState<WorkbookState[]>([]);
+  
   const [activeSheetName, setActiveSheetName] = useState(DEFAULT_SHEET);
   const [rows, setRows] = useState(INITIAL_ROWS);
   const [cols, setCols] = useState(INITIAL_COLS);
@@ -28,15 +33,44 @@ export function useSpreadsheet() {
 
   const grid = useMemo(() => workbook[activeSheetName] || {}, [workbook, activeSheetName]);
 
+  const pushToHistory = useCallback((currentState: WorkbookState) => {
+    setHistory(prev => [...prev.slice(-(HISTORY_LIMIT - 1)), currentState]);
+    setFuture([]);
+  }, []);
+
+  const undo = useCallback(() => {
+    if (history.length === 0) return;
+    
+    const previous = history[history.length - 1];
+    const newHistory = history.slice(0, history.length - 1);
+    
+    setFuture(prev => [workbook, ...prev.slice(0, HISTORY_LIMIT - 1)]);
+    setHistory(newHistory);
+    setWorkbook(previous);
+  }, [history, workbook]);
+
+  const redo = useCallback(() => {
+    if (future.length === 0) return;
+    
+    const next = future[0];
+    const newFuture = future.slice(1);
+    
+    setHistory(prev => [...prev.slice(-(HISTORY_LIMIT - 1)), workbook]);
+    setFuture(newFuture);
+    setWorkbook(next);
+  }, [future, workbook]);
+
   const updateCell = useCallback((row: number, col: number, data: Partial<CellData>) => {
     const cellId = `${getColumnLabel(col)}${row + 1}`;
     
     setWorkbook((prevWorkbook) => {
+      // Save for history
+      pushToHistory(prevWorkbook);
+
       const activeGrid = prevWorkbook[activeSheetName] || {};
       const current = activeGrid[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
       
-      // Update cell values and formulas
       if (data.formula !== undefined) {
         updated.formula = data.formula;
         updated.value = evaluateFormula(data.formula, prevWorkbook, activeSheetName, cellId);
@@ -55,7 +89,6 @@ export function useSpreadsheet() {
         [activeSheetName]: { ...activeGrid, [cellId]: updated } 
       };
 
-      // Cascade re-evaluation across the entire workbook
       const finalWorkbook: WorkbookState = {};
       Object.keys(nextWorkbook).forEach(sheetName => {
         const sheetGrid = nextWorkbook[sheetName];
@@ -76,16 +109,18 @@ export function useSpreadsheet() {
 
       return finalWorkbook;
     });
-  }, [activeSheetName]);
+  }, [activeSheetName, pushToHistory]);
 
   const addSheet = useCallback(() => {
+    pushToHistory(workbook);
     const newName = `Sheet${Object.keys(workbook).length + 1}`;
     setWorkbook(prev => ({ ...prev, [newName]: {} }));
     setActiveSheetName(newName);
-  }, [workbook]);
+  }, [workbook, pushToHistory]);
 
   const removeSheet = useCallback((name: string) => {
     if (Object.keys(workbook).length <= 1) return;
+    pushToHistory(workbook);
     setWorkbook(prev => {
       const next = { ...prev };
       delete next[name];
@@ -94,10 +129,11 @@ export function useSpreadsheet() {
     if (activeSheetName === name) {
       setActiveSheetName(Object.keys(workbook).find(n => n !== name) || DEFAULT_SHEET);
     }
-  }, [workbook, activeSheetName]);
+  }, [workbook, activeSheetName, pushToHistory]);
 
   const renameSheet = useCallback((oldName: string, newName: string) => {
     if (!newName || (workbook[newName] && oldName !== newName)) return;
+    pushToHistory(workbook);
     setWorkbook(prev => {
       const next = { ...prev };
       next[newName] = next[oldName];
@@ -105,7 +141,7 @@ export function useSpreadsheet() {
       return next;
     });
     if (activeSheetName === oldName) setActiveSheetName(newName);
-  }, [workbook, activeSheetName]);
+  }, [workbook, activeSheetName, pushToHistory]);
 
   const handleCellMouseDown = useCallback((row: number, col: number, shiftKey: boolean) => {
     const pos = { row, col };
@@ -117,7 +153,7 @@ export function useSpreadsheet() {
     } else {
       setSelectedCell(pos);
       setSelectionRange({ start: pos, end: pos });
-      setEditingCell(pos); // Enable single tap editing
+      setEditingCell(pos);
     }
   }, [selectedCell]);
 
@@ -136,6 +172,22 @@ export function useSpreadsheet() {
   }, []);
 
   const handleKeyDown = useCallback((e: any) => {
+    // Handle Undo/Redo Shortcuts
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) {
+        redo();
+      } else {
+        undo();
+      }
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
+      e.preventDefault();
+      redo();
+      return;
+    }
+
     if (!selectedCell) return;
 
     const { row, col } = selectedCell;
@@ -216,7 +268,7 @@ export function useSpreadsheet() {
         }
         break;
     }
-  }, [selectedCell, editingCell, rows, cols, updateCell]);
+  }, [selectedCell, editingCell, rows, cols, updateCell, undo, redo]);
 
   return {
     workbook,
@@ -240,6 +292,10 @@ export function useSpreadsheet() {
     handleCellMouseEnter,
     handleMouseUp,
     handleKeyDown,
-    setWorkbook
+    setWorkbook,
+    undo,
+    redo,
+    canUndo: history.length > 0,
+    canRedo: future.length > 0
   };
 }

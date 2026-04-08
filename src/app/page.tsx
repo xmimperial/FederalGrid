@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useSpreadsheet } from '@/hooks/use-spreadsheet';
@@ -43,7 +44,11 @@ export default function FederalGridPage() {
     handleCellMouseEnter,
     handleMouseUp,
     handleKeyDown,
-    setWorkbook
+    setWorkbook,
+    undo,
+    redo,
+    canUndo,
+    canRedo
   } = useSpreadsheet();
 
   const { toast } = useToast();
@@ -145,7 +150,17 @@ export default function FederalGridPage() {
               <MenubarItem className="text-destructive" onClick={handleDelete}>Delete Document</MenubarItem>
             </MenubarContent>
           </MenubarMenu>
-          {/* Rest of the menubar remains same */}
+          <MenubarMenu>
+            <MenubarTrigger className="text-xs h-7">Edit</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem onClick={undo} disabled={!canUndo}>Undo <MenubarShortcut>⌘Z</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={redo} disabled={!canRedo}>Redo <MenubarShortcut>⌘Y</MenubarShortcut></MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem>Cut <MenubarShortcut>⌘X</MenubarShortcut></MenubarItem>
+              <MenubarItem>Copy <MenubarShortcut>⌘C</MenubarShortcut></MenubarItem>
+              <MenubarItem>Paste <MenubarShortcut>⌘V</MenubarShortcut></MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
         </Menubar>
         
         <Toolbar 
@@ -154,6 +169,10 @@ export default function FederalGridPage() {
           onSave={handleSave}
           onNew={handleNew}
           onDelete={handleDelete}
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={canUndo}
+          canRedo={canRedo}
           onFormatBold={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { bold: !activeCellData.bold })}
           onFormatItalic={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { italic: !activeCellData.italic })}
           onFormatAlign={(align) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { align })}
@@ -217,7 +236,6 @@ export default function FederalGridPage() {
         </div>
       </div>
 
-      {/* Sheet Tabs Bar */}
       <div className="bg-white border-t h-10 flex items-center px-2 gap-1 overflow-x-auto select-none">
         <div className="flex items-center gap-1 border-r pr-2 mr-2">
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={addSheet}>

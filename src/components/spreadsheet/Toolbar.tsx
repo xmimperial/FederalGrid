@@ -1,3 +1,4 @@
+
 "use client"
 
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,10 @@ interface ToolbarProps {
   onFormatType: (type: 'number' | 'currency' | 'percent' | 'text') => void;
   onColorChange: (type: 'text' | 'bg', color: string) => void;
   onDelete: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
 export function Toolbar({
@@ -54,7 +59,11 @@ export function Toolbar({
   onFormatAlign,
   onFormatType,
   onColorChange,
-  onDelete
+  onDelete,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo
 }: ToolbarProps) {
   const colors = [
     { name: 'White', value: '#ffffff' },
@@ -108,10 +117,24 @@ export function Toolbar({
 
       <div className="flex items-center gap-1 px-4 py-1.5 overflow-x-auto bg-muted/20">
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon" className="h-8 w-8" title="Undo (Ctrl+Z)">
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            className="h-8 w-8" 
+            onClick={onUndo}
+            disabled={!canUndo}
+            title="Undo (Ctrl+Z)"
+          >
             <Undo2 className="h-4 w-4" />
           </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8" title="Redo (Ctrl+Y)">
+          <Button 
+            variant="ghost" 
+            size="icon" 
+            className="h-8 w-8" 
+            onClick={onRedo}
+            disabled={!canRedo}
+            title="Redo (Ctrl+Y)"
+          >
             <Redo2 className="h-4 w-4" />
           </Button>
         </div>
