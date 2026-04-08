@@ -25,7 +25,9 @@ import {
   Calendar,
   CheckSquare,
   ChevronDownSquare,
-  ALargeSmall
+  ALargeSmall,
+  Merge,
+  Split
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -50,6 +52,8 @@ interface ToolbarProps {
   onFormatType: (type: 'number' | 'currency' | 'percent' | 'text') => void;
   onCellTypeChange: (type: CellType, options?: string[]) => void;
   onColorChange: (type: 'text' | 'bg', color: string) => void;
+  onMerge: () => void;
+  onUnmerge: () => void;
   onDelete: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -70,6 +74,8 @@ export function Toolbar({
   onFormatType,
   onCellTypeChange,
   onColorChange,
+  onMerge,
+  onUnmerge,
   onDelete,
   onUndo,
   onRedo,
@@ -180,6 +186,17 @@ export function Toolbar({
           </Button>
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => onFormatAlign('right')} title="Align Right">
             <AlignRight className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="h-4 w-[1px] bg-border mx-1" />
+
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onMerge} title="Merge Selected Cells">
+            <Merge className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUnmerge} title="Unmerge Cell">
+            <Split className="h-4 w-4" />
           </Button>
         </div>
 

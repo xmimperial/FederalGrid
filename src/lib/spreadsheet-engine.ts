@@ -13,6 +13,9 @@ export type CellData = {
   align?: 'left' | 'center' | 'right';
   format?: CellFormat;
   precision?: number;
+  rowSpan?: number;
+  colSpan?: number;
+  mergedInto?: string;
 };
 
 export type GridState = Record<string, CellData>;
@@ -85,7 +88,6 @@ export const formatDisplayValue = (data: CellData): string => {
   const { value, format, type, precision = 2 } = data;
   if (!value || Object.values(ERROR_MESSAGES).includes(value)) return value;
   
-  // If it's a checkbox, we don't display "true/false" text usually, but for formatting we might
   if (type === 'checkbox') return value === 'true' ? '✓' : '';
 
   const num = parseFloat(value);
@@ -116,9 +118,6 @@ export const formatDisplayValue = (data: CellData): string => {
   }
 };
 
-/**
- * Advanced Formula Evaluator with Workbook (Multi-Sheet) support
- */
 export const evaluateFormula = (
   formula: string, 
   workbook: WorkbookState,
@@ -148,7 +147,6 @@ export const evaluateFormula = (
   };
 
   try {
-    // Handle ranges with optional sheet name: SUM(Sheet1!A1:B5) or SUM(A1:B5)
     expression = expression.replace(/([A-Z0-9_]+!)?(SUM|AVG|MIN|MAX|COUNT)\(([A-Z]+\d+:[A-Z]+\d+)\)/g, (match, sheetPart, func, range) => {
       const sheetName = sheetPart ? sheetPart.replace('!', '') : activeSheetName;
       const values = getValuesFromRange(range, sheetName);
@@ -185,7 +183,6 @@ export const evaluateFormula = (
       }
     });
 
-    // Handle single cell references: Sheet1!A1 or A1
     const cellRefs = expression.match(/([A-Z0-9_]+!)?([A-Z]+\d+)/g) || [];
     cellRefs.sort((a, b) => b.length - a.length).forEach(match => {
       const parts = match.split('!');
@@ -219,7 +216,6 @@ export const evaluateFormula = (
 
     if (expression.includes('/0')) return ERROR_MESSAGES.DIV_ZERO;
     
-    // Final check for any remaining letters (unknown function names)
     if (/[A-Z]/.test(expression)) return ERROR_MESSAGES.NAME;
 
     const finalResult = new Function(`return ${expression}`)();
@@ -231,14 +227,10 @@ export const evaluateFormula = (
   }
 };
 
-/**
- * Generate CSV from GridState
- */
 export const generateCSV = (grid: GridState, maxRows: number, maxCols: number): string => {
   let lastFilledRow = 0;
   let lastFilledCol = 0;
 
-  // Find the actual bounds of data
   Object.keys(grid).forEach(ref => {
     const parsed = parseCellReference(ref);
     if (parsed) {
@@ -257,7 +249,6 @@ export const generateCSV = (grid: GridState, maxRows: number, maxCols: number): 
     for (let c = 0; c <= lastFilledCol; c++) {
       const id = `${getColumnLabel(c)}${r + 1}`;
       let val = grid[id]?.value || '';
-      // Escape quotes and wrap in quotes if contains comma
       if (val.includes(',') || val.includes('"') || val.includes('\n')) {
         val = `"${val.replace(/"/g, '""')}"`;
       }
@@ -268,9 +259,6 @@ export const generateCSV = (grid: GridState, maxRows: number, maxCols: number): 
   return lines.join('\n');
 };
 
-/**
- * Parse CSV into GridState
- */
 export const parseCSV = (csv: string): GridState => {
   const grid: GridState = {};
   const lines = csv.split(/\r?\n/);
@@ -278,7 +266,6 @@ export const parseCSV = (csv: string): GridState => {
   lines.forEach((line, r) => {
     if (!line.trim()) return;
     
-    // Simple CSV parser that handles quoted strings
     const cells: string[] = [];
     let current = '';
     let inQuotes = false;

@@ -39,6 +39,8 @@ export default function FederalGridPage() {
     renameSheet,
     setEditingCell,
     updateCell,
+    mergeCells,
+    unmergeCells,
     handleCellMouseDown,
     handleCellMouseEnter,
     handleMouseUp,
@@ -156,6 +158,9 @@ export default function FederalGridPage() {
               <MenubarItem onClick={undo} disabled={!canUndo}>Undo <MenubarShortcut>⌘Z</MenubarShortcut></MenubarItem>
               <MenubarItem onClick={redo} disabled={!canRedo}>Redo <MenubarShortcut>⌘Y</MenubarShortcut></MenubarItem>
               <MenubarSeparator />
+              <MenubarItem onClick={mergeCells}>Merge Selected Cells</MenubarItem>
+              <MenubarItem onClick={unmergeCells}>Unmerge Cell</MenubarItem>
+              <MenubarSeparator />
               <MenubarItem>Cut <MenubarShortcut>⌘X</MenubarShortcut></MenubarItem>
               <MenubarItem>Copy <MenubarShortcut>⌘C</MenubarShortcut></MenubarItem>
               <MenubarItem>Paste <MenubarShortcut>⌘V</MenubarShortcut></MenubarItem>
@@ -171,6 +176,8 @@ export default function FederalGridPage() {
           onDelete={handleDelete}
           onUndo={undo}
           onRedo={redo}
+          onMerge={mergeCells}
+          onUnmerge={unmergeCells}
           onExportCSV={exportCSV}
           onImportCSV={importCSV}
           canUndo={canUndo}
@@ -215,23 +222,35 @@ export default function FederalGridPage() {
               
               {Array.from({ length: cols }).map((_, c) => {
                 const id = `${getColumnLabel(c)}${r + 1}`;
+                const data = grid[id] || { value: '', formula: '' };
+                
+                if (data.mergedInto) return null;
+
                 const isSelected = selectedCell?.row === r && selectedCell?.col === c;
                 const isInRange = isCellInRange(r, c, selectionRange);
                 const isEditing = editingCell?.row === r && editingCell?.col === c;
                 
                 return (
-                  <Cell 
+                  <div 
                     key={id}
-                    data={grid[id] || { value: '', formula: '' }}
-                    isSelected={isSelected}
-                    isInRange={isInRange}
-                    isEditing={isEditing}
-                    onMouseDown={(shift) => handleCellMouseDown(r, c, shift)}
-                    onMouseEnter={() => handleCellMouseEnter(r, c)}
-                    onEdit={() => setEditingCell({ row: r, col: c })}
-                    onUpdate={(val) => updateCell(r, c, { value: val })}
-                    onBlur={() => setEditingCell(null)}
-                  />
+                    style={{
+                      gridRow: data.rowSpan ? `span ${data.rowSpan}` : undefined,
+                      gridColumn: data.colSpan ? `span ${data.colSpan}` : undefined,
+                    }}
+                    className="contents"
+                  >
+                    <Cell 
+                      data={data}
+                      isSelected={isSelected}
+                      isInRange={isInRange}
+                      isEditing={isEditing}
+                      onMouseDown={(shift) => handleCellMouseDown(r, c, shift)}
+                      onMouseEnter={() => handleCellMouseEnter(r, c)}
+                      onEdit={() => setEditingCell({ row: r, col: c })}
+                      onUpdate={(val) => updateCell(r, c, { value: val })}
+                      onBlur={() => setEditingCell(null)}
+                    />
+                  </div>
                 );
               })}
             </div>

@@ -106,7 +106,6 @@ export function useSpreadsheet() {
         }
       }
 
-      // Type-based automatic value correction
       if (updated.type === 'number' && isNaN(parseFloat(updated.value)) && !updated.formula) {
         updated.value = '0';
       } else if (updated.type === 'checkbox' && updated.value !== 'true' && updated.value !== 'false') {
@@ -121,6 +120,85 @@ export function useSpreadsheet() {
       return reEvaluateWorkbook(nextWorkbook);
     });
   }, [activeSheetName, pushToHistory, reEvaluateWorkbook]);
+
+  const mergeCells = useCallback(() => {
+    if (!selectionRange) return;
+    const { start, end } = selectionRange;
+    const minRow = Math.min(start.row, end.row);
+    const maxRow = Math.max(start.row, end.row);
+    const minCol = Math.min(start.col, end.col);
+    const maxCol = Math.max(start.col, end.col);
+
+    if (minRow === maxRow && minCol === maxCol) return;
+
+    const rowSpan = maxRow - minRow + 1;
+    const colSpan = maxCol - minCol + 1;
+    const masterId = `${getColumnLabel(minCol)}${minRow + 1}`;
+
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const nextWorkbook = { ...prev };
+      const nextGrid = { ...nextWorkbook[activeSheetName] };
+
+      nextGrid[masterId] = {
+        ...nextGrid[masterId] || { value: '', formula: '' },
+        rowSpan,
+        colSpan
+      };
+
+      for (let r = minRow; r <= maxRow; r++) {
+        for (let c = minCol; c <= maxCol; c++) {
+          const id = `${getColumnLabel(c)}${r + 1}`;
+          if (id !== masterId) {
+            nextGrid[id] = {
+              ...nextGrid[id] || { value: '', formula: '' },
+              mergedInto: masterId,
+              rowSpan: undefined,
+              colSpan: undefined
+            };
+          }
+        }
+      }
+
+      nextWorkbook[activeSheetName] = nextGrid;
+      return nextWorkbook;
+    });
+  }, [selectionRange, activeSheetName, pushToHistory]);
+
+  const unmergeCells = useCallback(() => {
+    if (!selectedCell) return;
+    const masterId = `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}`;
+    
+    setWorkbook(prev => {
+      const grid = prev[activeSheetName] || {};
+      const master = grid[masterId];
+      if (!master || (!master.rowSpan && !master.colSpan)) return prev;
+
+      pushToHistory(prev);
+      const nextWorkbook = { ...prev };
+      const nextGrid = { ...nextWorkbook[activeSheetName] };
+
+      const rowSpan = master.rowSpan || 1;
+      const colSpan = master.colSpan || 1;
+
+      nextGrid[masterId] = { ...master, rowSpan: undefined, colSpan: undefined };
+
+      for (let r = selectedCell.row; r < selectedCell.row + rowSpan; r++) {
+        for (let c = selectedCell.col; c < selectedCell.col + colSpan; c++) {
+          const id = `${getColumnLabel(c)}${r + 1}`;
+          if (id !== masterId) {
+            if (nextGrid[id]?.mergedInto === masterId) {
+              const { mergedInto, ...rest } = nextGrid[id];
+              nextGrid[id] = rest as CellData;
+            }
+          }
+        }
+      }
+
+      nextWorkbook[activeSheetName] = nextGrid;
+      return nextWorkbook;
+    });
+  }, [selectedCell, activeSheetName, pushToHistory]);
 
   const addSheet = useCallback(() => {
     pushToHistory(workbook);
@@ -308,6 +386,8 @@ export function useSpreadsheet() {
     renameSheet,
     setEditingCell,
     updateCell,
+    mergeCells,
+    unmergeCells,
     handleCellMouseDown,
     handleCellMouseEnter,
     handleMouseUp,
