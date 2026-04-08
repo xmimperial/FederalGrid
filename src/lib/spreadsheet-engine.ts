@@ -1,6 +1,24 @@
 export type CellFormat = 'number' | 'currency' | 'percent' | 'date' | 'text';
 export type CellType = 'text' | 'number' | 'date' | 'checkbox' | 'dropdown';
 
+export type ValidationRule = {
+  type: 'none' | 'number' | 'text' | 'date';
+  min?: number;
+  max?: number;
+  pattern?: string;
+  allowEmpty?: boolean;
+};
+
+export type ConditionalRule = {
+  operator: 'gt' | 'lt' | 'eq' | 'contains';
+  value: string;
+  style: {
+    color?: string;
+    backgroundColor?: string;
+    bold?: boolean;
+  };
+};
+
 export type CellData = {
   value: string;
   formula: string;
@@ -17,6 +35,8 @@ export type CellData = {
   colSpan?: number;
   mergedInto?: string;
   note?: string;
+  validation?: ValidationRule;
+  conditionalRules?: ConditionalRule[];
 };
 
 export type GridState = Record<string, CellData>;
@@ -87,9 +107,6 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
   return cells;
 };
 
-/**
- * Shifts cell references in a formula string when rows/cols are inserted or deleted.
- */
 export const shiftFormulaReferences = (
   formula: string,
   type: 'row' | 'col',
@@ -114,6 +131,59 @@ export const shiftFormulaReferences = (
 
     return match;
   });
+};
+
+export const validateValue = (value: string, rule?: ValidationRule): boolean => {
+  if (!rule || rule.type === 'none') return true;
+  if (!value && rule.allowEmpty) return true;
+  if (!value && !rule.allowEmpty) return false;
+
+  switch (rule.type) {
+    case 'number':
+      const num = parseFloat(value);
+      if (isNaN(num)) return false;
+      if (rule.min !== undefined && num < rule.min) return false;
+      if (rule.max !== undefined && num > rule.max) return false;
+      return true;
+    case 'text':
+      if (rule.pattern) {
+        return new RegExp(rule.pattern).test(value);
+      }
+      return true;
+    case 'date':
+      return !isNaN(Date.parse(value));
+    default:
+      return true;
+  }
+};
+
+export const getConditionalStyle = (data: CellData): React.CSSProperties => {
+  if (!data.conditionalRules || data.conditionalRules.length === 0) return {};
+  
+  const value = data.value;
+  const num = parseFloat(value);
+  
+  let styles: React.CSSProperties = {};
+
+  for (const rule of data.conditionalRules) {
+    let match = false;
+    const ruleValueNum = parseFloat(rule.value);
+
+    switch (rule.operator) {
+      case 'gt': match = !isNaN(num) && num > ruleValueNum; break;
+      case 'lt': match = !isNaN(num) && num < ruleValueNum; break;
+      case 'eq': match = value === rule.value; break;
+      case 'contains': match = value.includes(rule.value); break;
+    }
+
+    if (match) {
+      if (rule.style.color) styles.color = rule.style.color;
+      if (rule.style.backgroundColor) styles.backgroundColor = rule.style.backgroundColor;
+      if (rule.style.bold) styles.fontWeight = 'bold';
+    }
+  }
+
+  return styles;
 };
 
 export const formatDisplayValue = (data: CellData): string => {
@@ -331,9 +401,6 @@ export const parseCSV = (csv: string): GridState => {
   return grid;
 };
 
-/**
- * Sorts the grid rows based on a specific column.
- */
 export function sortGridData(
   grid: GridState,
   rows: number,
@@ -341,7 +408,6 @@ export function sortGridData(
   sortByColIdx: number,
   direction: 'asc' | 'desc'
 ): GridState {
-  // 1. Map rows to their data
   const rowDataArray = Array.from({ length: rows }, (_, r) => {
     const rowCells: Record<number, CellData> = {};
     for (let c = 0; c < cols; c++) {
@@ -351,7 +417,6 @@ export function sortGridData(
     return rowCells;
   });
 
-  // 2. Sort the rows
   rowDataArray.sort((a, b) => {
     const valA = a[sortByColIdx]?.value || '';
     const valB = b[sortByColIdx]?.value || '';
@@ -368,7 +433,6 @@ export function sortGridData(
     return direction === 'asc' ? comparison : -comparison;
   });
 
-  // 3. Rebuild the grid
   const nextGrid: GridState = {};
   rowDataArray.forEach((rowCells, newRowIdx) => {
     Object.entries(rowCells).forEach(([colIdx, cellData]) => {

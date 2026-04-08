@@ -2,7 +2,7 @@
 
 import { useRef, useEffect, useMemo } from 'react';
 import { cn } from '@/lib/utils';
-import { CellData, formatDisplayValue } from '@/lib/spreadsheet-engine';
+import { CellData, formatDisplayValue, getConditionalStyle, validateValue } from '@/lib/spreadsheet-engine';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
@@ -17,6 +17,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { AlertCircle } from 'lucide-react';
 
 interface CellProps {
   data: CellData;
@@ -60,23 +61,13 @@ export function Cell({
   };
 
   const displayValue = useMemo(() => formatDisplayValue(data), [data]);
-
-  const conditionalStyles = useMemo(() => {
-    const num = parseFloat(data.value);
-    if (!isNaN(num) && num > 100) {
-      return {
-        color: '#b91c1c',
-        fontWeight: '700',
-        backgroundColor: '#fee2e2'
-      };
-    }
-    return {};
-  }, [data.value]);
+  const conditionalStyle = useMemo(() => getConditionalStyle(data), [data]);
+  const isValid = useMemo(() => validateValue(data.value, data.validation), [data.value, data.validation]);
 
   const cellStyle = {
-    backgroundColor: data.backgroundColor || conditionalStyles.backgroundColor || (isInRange ? undefined : 'white'),
-    color: data.color || conditionalStyles.color || 'inherit',
-    fontWeight: conditionalStyles.fontWeight || (data.bold ? 'bold' : 'normal')
+    backgroundColor: data.backgroundColor || conditionalStyle.backgroundColor || (isInRange ? undefined : 'white'),
+    color: data.color || conditionalStyle.color || 'inherit',
+    fontWeight: conditionalStyle.fontWeight || (data.bold ? 'bold' : 'normal')
   };
 
   const renderEditor = () => {
@@ -149,6 +140,7 @@ export function Cell({
               data.align === 'center' && "justify-center text-center",
               data.align === 'right' && "justify-end text-right",
               data.align === 'left' && "justify-start text-left",
+              !isValid && "border-2 border-destructive/50 ring-2 ring-destructive/20"
             )}
             style={cellStyle}
             onMouseDown={(e) => onMouseDown(e.shiftKey)}
@@ -158,6 +150,13 @@ export function Cell({
             {/* Note Indicator */}
             {data.note && (
               <div className="absolute top-0 right-0 w-0 h-0 border-t-[6px] border-l-[6px] border-l-transparent border-t-primary z-10" />
+            )}
+
+            {/* Validation Error Indicator */}
+            {!isValid && (
+              <div className="absolute bottom-0 right-0 p-0.5 z-10">
+                <AlertCircle className="h-3 w-3 text-destructive" />
+              </div>
             )}
 
             {isEditing ? (
@@ -173,10 +172,20 @@ export function Cell({
             )}
           </div>
         </TooltipTrigger>
-        {data.note && (
+        {(data.note || !isValid) && (
           <TooltipContent className="max-w-[200px] break-words">
-            <p className="text-xs font-semibold mb-1 text-primary">Note:</p>
-            <p>{data.note}</p>
+            {!isValid && (
+              <div className="mb-2">
+                <p className="text-xs font-bold text-destructive">Invalid Input:</p>
+                <p className="text-xs">Value does not meet validation rules.</p>
+              </div>
+            )}
+            {data.note && (
+              <div>
+                <p className="text-xs font-semibold mb-1 text-primary">Note:</p>
+                <p>{data.note}</p>
+              </div>
+            )}
           </TooltipContent>
         )}
       </Tooltip>

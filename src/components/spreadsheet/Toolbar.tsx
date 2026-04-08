@@ -33,7 +33,9 @@ import {
   MinusCircle,
   SortAsc,
   SortDesc,
-  MessageSquarePlus
+  MessageSquarePlus,
+  ShieldCheck,
+  Paintbrush
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -45,7 +47,7 @@ import {
   DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
 import { useRef } from "react";
-import { CellType } from "@/lib/spreadsheet-engine";
+import { CellType, ValidationRule, ConditionalRule } from "@/lib/spreadsheet-engine";
 
 interface ToolbarProps {
   sheetName: string;
@@ -69,6 +71,8 @@ interface ToolbarProps {
   onColOp: (op: 'insert' | 'delete') => void;
   onSort: (direction: 'asc' | 'desc') => void;
   onAddNote: () => void;
+  onAddValidation: (rule: ValidationRule) => void;
+  onAddConditionalRule: (rule: ConditionalRule) => void;
   filterQuery: string;
   onFilterChange: (query: string) => void;
   canUndo: boolean;
@@ -97,6 +101,8 @@ export function Toolbar({
   onColOp,
   onSort,
   onAddNote,
+  onAddValidation,
+  onAddConditionalRule,
   filterQuery,
   onFilterChange,
   canUndo,
@@ -128,6 +134,41 @@ export function Toolbar({
     if (file) {
       onImportCSV(file);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const promptValidation = () => {
+    const type = prompt("Enter validation type (number, text, date, none):", "number") as any;
+    if (!type || type === 'none') {
+      onAddValidation({ type: 'none' });
+      return;
+    }
+    
+    let min, max;
+    if (type === 'number') {
+      min = prompt("Enter minimum value (optional):");
+      max = prompt("Enter maximum value (optional):");
+    }
+    
+    onAddValidation({
+      type,
+      min: min ? parseFloat(min) : undefined,
+      max: max ? parseFloat(max) : undefined,
+      allowEmpty: true
+    });
+  };
+
+  const promptConditional = () => {
+    const op = prompt("Enter operator (gt, lt, eq, contains):", "gt") as any;
+    const val = prompt("Enter comparison value:", "100");
+    const bgColor = prompt("Enter background color (hex):", "#fee2e2");
+    
+    if (op && val) {
+      onAddConditionalRule({
+        operator: op,
+        value: val,
+        style: { backgroundColor: bgColor || undefined, color: '#b91c1c', bold: true }
+      });
     }
   };
 
@@ -272,6 +313,12 @@ export function Toolbar({
         <div className="flex items-center gap-0.5">
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onAddNote} title="Add Comment / Note">
             <MessageSquarePlus className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={promptValidation} title="Data Validation">
+            <ShieldCheck className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={promptConditional} title="Conditional Formatting">
+            <Paintbrush className="h-4 w-4" />
           </Button>
         </div>
 

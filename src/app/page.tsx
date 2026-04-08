@@ -219,6 +219,12 @@ export default function FederalGridPage() {
           onExportCSV={exportCSV}
           onImportCSV={importCSV}
           onAddNote={handleAddNote}
+          onAddValidation={(validation) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { validation })}
+          onAddConditionalRule={(rule) => {
+            if (!selectedCell) return;
+            const currentRules = activeCellData.conditionalRules || [];
+            updateCell(selectedCell.row, selectedCell.col, { conditionalRules: [...currentRules, rule] });
+          }}
           onRowOp={(op) => {
             if (!selectedCell) return;
             if (op === 'insert') insertRow(selectedCell.row + 1);
