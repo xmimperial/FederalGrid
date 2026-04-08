@@ -48,8 +48,10 @@ export function Cell({
         data.bold && "font-bold",
         data.italic && "italic",
       )}
-      onClick={onSelect}
-      onDoubleClick={onEdit}
+      onClick={() => {
+        onSelect();
+        onEdit();
+      }}
     >
       {isEditing ? (
         <input 

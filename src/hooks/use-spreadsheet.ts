@@ -48,9 +48,30 @@ export function useSpreadsheet() {
   }, []);
 
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
-    if (!selectedCell || editingCell) return;
+    if (!selectedCell) return;
 
     const { row, col } = selectedCell;
+
+    // Handle Tab and Enter keys even when editing to move selection and commit
+    if (editingCell) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const nextCell = e.shiftKey 
+          ? { row, col: Math.max(0, col - 1) } 
+          : { row, col: Math.min(cols - 1, col + 1) };
+        setSelectedCell(nextCell);
+        setEditingCell(nextCell); // Immediately start editing the next cell
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        setEditingCell(null);
+        setSelectedCell({ row: Math.min(rows - 1, row + 1), col });
+        return;
+      }
+      // Let other keys be handled by the input field
+      return;
+    }
 
     switch (e.key) {
       case 'ArrowUp':
@@ -75,11 +96,11 @@ export function useSpreadsheet() {
         break;
       case 'Tab':
         e.preventDefault();
-        if (e.shiftKey) {
-          setSelectedCell({ row, col: Math.max(0, col - 1) });
-        } else {
-          setSelectedCell({ row, col: Math.min(cols - 1, col + 1) });
-        }
+        const nextCell = e.shiftKey 
+          ? { row, col: Math.max(0, col - 1) } 
+          : { row, col: Math.min(cols - 1, col + 1) };
+        setSelectedCell(nextCell);
+        setEditingCell(nextCell);
         break;
       case 'Backspace':
       case 'Delete':
