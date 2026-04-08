@@ -75,6 +75,7 @@
 
 .header-cell {
   @apply bg-muted/50 border-r border-b text-center text-xs font-semibold py-1 text-muted-foreground flex items-center justify-center;
+  height: 28px;
 }
 
 .grid-cell {

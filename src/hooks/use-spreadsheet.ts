@@ -36,6 +36,9 @@ export function useSpreadsheet() {
   const [documentName, setDocumentName] = useState("Untitled Federal Document");
   const [isSelecting, setIsSelecting] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
+  
+  const [isRowFrozen, setIsRowFrozen] = useState(false);
+  const [isColFrozen, setIsColFrozen] = useState(false);
 
   const grid = useMemo(() => workbook[activeSheetName] || {}, [workbook, activeSheetName]);
 
@@ -527,6 +530,10 @@ export function useSpreadsheet() {
     editingCell,
     documentName,
     filterQuery,
+    isRowFrozen,
+    isColFrozen,
+    setIsRowFrozen,
+    setIsColFrozen,
     setFilterQuery,
     setDocumentName,
     setActiveSheetName,

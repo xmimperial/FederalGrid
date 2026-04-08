@@ -7,7 +7,7 @@ import { Cell } from '@/components/spreadsheet/Cell';
 import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, X, LayoutGrid } from 'lucide-react';
+import { Plus, X, LayoutGrid, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Menubar,
@@ -34,6 +34,10 @@ export default function FederalGridPage() {
     editingCell,
     documentName,
     filterQuery,
+    isRowFrozen,
+    isColFrozen,
+    setIsRowFrozen,
+    setIsColFrozen,
     setFilterQuery,
     setDocumentName,
     setActiveSheetName,
@@ -176,6 +180,17 @@ export default function FederalGridPage() {
               <MenubarItem onClick={() => selectedCell && deleteCol(selectedCell.col)} className="text-destructive">Delete Selected Column</MenubarItem>
             </MenubarContent>
           </MenubarMenu>
+          <MenubarMenu>
+            <MenubarTrigger className="text-xs h-7">View</MenubarTrigger>
+            <MenubarContent>
+              <MenubarItem onClick={() => setIsRowFrozen(!isRowFrozen)}>
+                Freeze Top Row {isRowFrozen && <Check className="ml-auto h-4 w-4" />}
+              </MenubarItem>
+              <MenubarItem onClick={() => setIsColFrozen(!isColFrozen)}>
+                Freeze First Column {isColFrozen && <Check className="ml-auto h-4 w-4" />}
+              </MenubarItem>
+            </MenubarContent>
+          </MenubarMenu>
         </Menubar>
         
         <Toolbar 
@@ -226,11 +241,12 @@ export default function FederalGridPage() {
         }}
       />
 
-      <div className="flex-1 overflow-auto relative bg-[#f8f9fa]">
+      <div className="flex-1 overflow-auto bg-[#f8f9fa]">
         <div 
-          className="spreadsheet-grid absolute"
+          className="spreadsheet-grid min-w-max"
           style={{ '--cols': cols } as React.CSSProperties}
         >
+          {/* Header Row */}
           <div className="header-cell sticky top-0 left-0 z-30 bg-[#f1f3f4]"></div>
           
           {Array.from({ length: cols }).map((_, i) => (
@@ -239,9 +255,13 @@ export default function FederalGridPage() {
             </div>
           ))}
 
+          {/* Data Rows */}
           {visibleRows.map((r) => (
             <div key={`row-container-${r}`} className="contents">
-              <div className="header-cell sticky left-0 z-20 bg-[#f1f3f4]">
+              <div className={cn(
+                "header-cell sticky left-0 bg-[#f1f3f4]",
+                isRowFrozen && r === 0 ? "z-30 top-[28px]" : "z-20"
+              )}>
                 {r + 1}
               </div>
               
@@ -255,6 +275,10 @@ export default function FederalGridPage() {
                 const isInRange = isCellInRange(r, c, selectionRange);
                 const isEditing = editingCell?.row === r && editingCell?.col === c;
                 
+                // Freeze logic
+                const isFrozenRow = isRowFrozen && r === 0;
+                const isFrozenCol = isColFrozen && c === 0;
+
                 return (
                   <div 
                     key={id}
@@ -262,7 +286,12 @@ export default function FederalGridPage() {
                       gridRow: data.rowSpan ? `span ${data.rowSpan}` : undefined,
                       gridColumn: data.colSpan ? `span ${data.colSpan}` : undefined,
                     }}
-                    className="contents"
+                    className={cn(
+                      "contents",
+                      isFrozenRow && "sticky top-[28px] z-10",
+                      isFrozenCol && "sticky left-[40px] z-10",
+                      isFrozenRow && isFrozenCol && "z-20"
+                    )}
                   >
                     <Cell 
                       data={data}
