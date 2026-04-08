@@ -36,7 +36,9 @@ export function useSpreadsheet() {
       const current = activeGrid[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
       
+      // Update cell values and formulas
       if (data.formula !== undefined) {
+        updated.formula = data.formula;
         updated.value = evaluateFormula(data.formula, prevWorkbook, activeSheetName, cellId);
       } else if (data.value !== undefined) {
         if (!data.value.startsWith('=')) {
@@ -53,7 +55,7 @@ export function useSpreadsheet() {
         [activeSheetName]: { ...activeGrid, [cellId]: updated } 
       };
 
-      // Cascade re-evaluation across all sheets
+      // Cascade re-evaluation across the entire workbook
       const finalWorkbook: WorkbookState = {};
       Object.keys(nextWorkbook).forEach(sheetName => {
         const sheetGrid = nextWorkbook[sheetName];
@@ -95,7 +97,7 @@ export function useSpreadsheet() {
   }, [workbook, activeSheetName]);
 
   const renameSheet = useCallback((oldName: string, newName: string) => {
-    if (!newName || workbook[newName]) return;
+    if (!newName || (workbook[newName] && oldName !== newName)) return;
     setWorkbook(prev => {
       const next = { ...prev };
       next[newName] = next[oldName];
@@ -115,7 +117,7 @@ export function useSpreadsheet() {
     } else {
       setSelectedCell(pos);
       setSelectionRange({ start: pos, end: pos });
-      setEditingCell(pos); // Single tap editing
+      setEditingCell(pos); // Enable single tap editing
     }
   }, [selectedCell]);
 
@@ -123,7 +125,6 @@ export function useSpreadsheet() {
     if (isSelecting && selectedCell) {
       const pos = { row, col };
       setSelectionRange({ start: selectedCell, end: pos });
-      
       if (selectedCell.row !== row || selectedCell.col !== col) {
         setEditingCell(null);
       }
@@ -134,7 +135,7 @@ export function useSpreadsheet() {
     setIsSelecting(false);
   }, []);
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+  const handleKeyDown = useCallback((e: any) => {
     if (!selectedCell) return;
 
     const { row, col } = selectedCell;

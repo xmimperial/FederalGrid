@@ -143,7 +143,7 @@ export const evaluateFormula = (
 
   try {
     // Handle ranges with optional sheet name: SUM(Sheet1!A1:B5) or SUM(A1:B5)
-    expression = expression.replace(/([A-Z0-9_]+!)?([SUM|AVG|MIN|MAX|COUNT]+)\(([A-Z]+\d+:[A-Z]+\d+)\)/g, (match, sheetPart, func, range) => {
+    expression = expression.replace(/([A-Z0-9_]+!)?(SUM|AVG|MIN|MAX|COUNT)\(([A-Z]+\d+:[A-Z]+\d+)\)/g, (match, sheetPart, func, range) => {
       const sheetName = sheetPart ? sheetPart.replace('!', '') : activeSheetName;
       const values = getValuesFromRange(range, sheetName);
       switch (func) {
@@ -213,9 +213,8 @@ export const evaluateFormula = (
 
     if (expression.includes('/0')) return ERROR_MESSAGES.DIV_ZERO;
     
-    if (/[^0-9.+\-*/() ]/.test(expression)) {
-      if (/[A-Z]/.test(expression)) return ERROR_MESSAGES.NAME;
-    }
+    // Final check for any remaining letters (unknown function names)
+    if (/[A-Z]/.test(expression)) return ERROR_MESSAGES.NAME;
 
     const finalResult = new Function(`return ${expression}`)();
     return isFinite(finalResult) ? finalResult.toString() : ERROR_MESSAGES.ERROR;
