@@ -17,6 +17,14 @@ export type SelectionRange = {
   end: CellPosition;
 };
 
+export const ERROR_MESSAGES = {
+  DIV_ZERO: '#DIV/0!',
+  REF: '#REF!',
+  NAME: '#NAME?',
+  CIRCULAR: '#CIRCULAR!',
+  ERROR: '#ERROR!',
+};
+
 export const getColumnLabel = (index: number): string => {
   let label = '';
   while (index >= 0) {
@@ -46,8 +54,11 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
   const end = parseCellReference(endRef);
   if (!start || !end) return [];
 
-  const startColIdx = start.col.split('').reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
-  const endColIdx = end.col.split('').reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
+  const getColIndex = (col: string) => col.split('').reduce((acc, char) => acc * 26 + (char.charCodeAt(0) - 64), 0) - 1;
+  
+  const startColIdx = getColIndex(start.col);
+  const endColIdx = getColIndex(end.col);
+  
   const startRow = Math.min(start.row, end.row);
   const endRow = Math.max(start.row, end.row);
   const startCol = Math.min(startColIdx, endColIdx);
@@ -62,47 +73,111 @@ export const getRangeCells = (startRef: string, endRef: string): string[] => {
   return cells;
 };
 
-export const evaluateFormula = (formula: string, grid: GridState): string => {
+/**
+ * Advanced Formula Evaluator
+ */
+export const evaluateFormula = (
+  formula: string, 
+  grid: GridState, 
+  targetCellId: string, 
+  visited: Set<string> = new Set()
+): string => {
   if (!formula.startsWith('=')) return formula;
+  if (visited.has(targetCellId)) return ERROR_MESSAGES.CIRCULAR;
 
-  const content = formula.substring(1).toUpperCase();
+  const currentVisited = new Set(visited);
+  currentVisited.add(targetCellId);
 
-  // Basic SUM function: =SUM(A1:A10)
-  const sumMatch = content.match(/^SUM\(([A-Z]+\d+):([A-Z]+\d+)\)$/);
-  if (sumMatch) {
-    const cells = getRangeCells(sumMatch[1], sumMatch[2]);
-    const sum = cells.reduce((acc, cell) => {
-      const val = parseFloat(grid[cell]?.value || '0');
-      return acc + (isNaN(val) ? 0 : val);
-    }, 0);
-    return sum.toString();
-  }
+  let expression = formula.substring(1).toUpperCase();
 
-  // Basic AVG function: =AVG(A1:A10)
-  const avgMatch = content.match(/^AVG\(([A-Z]+\d+):([A-Z]+\d+)\)$/);
-  if (avgMatch) {
-    const cells = getRangeCells(avgMatch[1], avgMatch[2]);
-    const sum = cells.reduce((acc, cell) => {
-      const val = parseFloat(grid[cell]?.value || '0');
-      return acc + (isNaN(val) ? 0 : val);
-    }, 0);
-    return cells.length > 0 ? (sum / cells.length).toString() : '0';
-  }
-
-  // Basic arithmetic with cell references: =A1+B1
-  let expression = content;
-  const cellRefs = content.match(/[A-Z]+\d+/g) || [];
-  
-  cellRefs.sort((a, b) => b.length - a.length).forEach(ref => {
-    const val = grid[ref]?.value || '0';
-    const numericVal = isNaN(parseFloat(val)) ? 0 : parseFloat(val);
-    expression = expression.split(ref).join(numericVal.toString());
-  });
+  // Helper to extract numbers from range
+  const getValuesFromRange = (rangeStr: string): number[] => {
+    const [start, end] = rangeStr.split(':');
+    const cells = getRangeCells(start, end);
+    return cells.map(cell => {
+      const val = grid[cell]?.value || '0';
+      const num = parseFloat(val);
+      return isNaN(num) ? 0 : num;
+    });
+  };
 
   try {
-    const result = new Function(`return ${expression}`)();
-    return result.toString();
-  } catch (e) {
-    return '#ERROR!';
+    // Handle Range Functions (SUM, AVG, MIN, MAX, COUNT)
+    expression = expression.replace(/(SUM|AVG|MIN|MAX|COUNT)\(([A-Z]+\d+:[A-Z]+\d+)\)/g, (match, func, range) => {
+      const values = getValuesFromRange(range);
+      switch (func) {
+        case 'SUM': return values.reduce((a, b) => a + b, 0).toString();
+        case 'AVG': return values.length > 0 ? (values.reduce((a, b) => a + b, 0) / values.length).toString() : '0';
+        case 'MIN': return values.length > 0 ? Math.min(...values).toString() : '0';
+        case 'MAX': return values.length > 0 ? Math.max(...values).toString() : '0';
+        case 'COUNT': return values.length.toString();
+        default: return '0';
+      }
+    });
+
+    // Handle ROUND(value, decimals)
+    expression = expression.replace(/ROUND\(([^,]+),([^)]+)\)/g, (match, val, dec) => {
+      const v = parseFloat(val.includes('=') ? evaluateFormula(val, grid, targetCellId, currentVisited) : val);
+      const d = parseInt(dec);
+      return (Math.round(v * Math.pow(10, d)) / Math.pow(10, d)).toString();
+    });
+
+    // Handle IF(condition, trueVal, falseVal)
+    // Simple implementation: checks for basic comparisons in the condition
+    expression = expression.replace(/IF\(([^,]+),([^,]+),([^)]+)\)/g, (match, condition, trueVal, falseVal) => {
+      // Evaluate condition by replacing cell references
+      const evalCondition = condition.replace(/[A-Z]+\d+/g, (ref: string) => {
+        const val = grid[ref]?.value || '0';
+        return isNaN(parseFloat(val)) ? `"${val}"` : val;
+      });
+      
+      try {
+        const result = new Function(`return ${evalCondition}`)();
+        const output = result ? trueVal : falseVal;
+        return output.trim().replace(/^"|"$/g, '');
+      } catch {
+        return ERROR_MESSAGES.ERROR;
+      }
+    });
+
+    // Replace individual cell references with their evaluated values
+    const cellRefs = expression.match(/[A-Z]+\d+/g) || [];
+    // Sort by length descending to avoid partial replacements (e.g., A10 replacing A1)
+    cellRefs.sort((a, b) => b.length - a.length).forEach(ref => {
+      const cellData = grid[ref];
+      let val = '0';
+      
+      if (cellData) {
+        if (cellData.formula && cellData.formula.startsWith('=')) {
+          val = evaluateFormula(cellData.formula, grid, ref, currentVisited);
+        } else {
+          val = cellData.value || '0';
+        }
+      }
+
+      // Check for errors propagated from dependencies
+      if (Object.values(ERROR_MESSAGES).includes(val)) {
+        throw new Error(val);
+      }
+
+      const numericVal = parseFloat(val);
+      expression = expression.split(ref).join(isNaN(numericVal) ? `0` : numericVal.toString());
+    });
+
+    // Final Math Evaluation
+    if (expression.includes('/0')) return ERROR_MESSAGES.DIV_ZERO;
+    
+    // Safety check for unknown characters (allowing basic math and numbers)
+    if (/[^0-9.+\-*/() ]/.test(expression)) {
+      // If there are still letters, it might be an unknown function
+      if (/[A-Z]/.test(expression)) return ERROR_MESSAGES.NAME;
+    }
+
+    const finalResult = new Function(`return ${expression}`)();
+    return isFinite(finalResult) ? finalResult.toString() : ERROR_MESSAGES.ERROR;
+
+  } catch (e: any) {
+    if (Object.values(ERROR_MESSAGES).includes(e.message)) return e.message;
+    return ERROR_MESSAGES.ERROR;
   }
 };

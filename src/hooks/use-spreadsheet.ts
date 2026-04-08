@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { GridState, CellData, evaluateFormula, getColumnLabel, SelectionRange, CellPosition } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -18,31 +18,42 @@ export function useSpreadsheet() {
 
   const updateCell = useCallback((row: number, col: number, data: Partial<CellData>) => {
     const cellId = `${getColumnLabel(col)}${row + 1}`;
+    
     setGrid((prev) => {
       const current = prev[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
       
+      // Update local logic for the specific cell
       if (data.formula !== undefined) {
-        updated.value = evaluateFormula(data.formula, prev);
+        updated.value = evaluateFormula(data.formula, prev, cellId);
       } else if (data.value !== undefined) {
         if (!data.value.startsWith('=')) {
           updated.formula = '';
+          updated.value = data.value;
         } else {
           updated.formula = data.value;
-          updated.value = evaluateFormula(updated.formula, prev);
+          updated.value = evaluateFormula(updated.formula, prev, cellId);
         }
       }
 
       const nextGrid = { ...prev, [cellId]: updated };
 
-      // Re-evaluate all formulas in the grid to handle dependencies
+      // Re-evaluate the entire grid to handle cascading dependencies
+      // In a production app, we'd use a dependency graph for performance.
+      const reEvaluatedGrid: GridState = {};
       Object.keys(nextGrid).forEach(key => {
-        if (nextGrid[key].formula && nextGrid[key].formula.startsWith('=')) {
-          nextGrid[key].value = evaluateFormula(nextGrid[key].formula, nextGrid);
+        const cell = nextGrid[key];
+        if (cell.formula && cell.formula.startsWith('=')) {
+          reEvaluatedGrid[key] = {
+            ...cell,
+            value: evaluateFormula(cell.formula, nextGrid, key)
+          };
+        } else {
+          reEvaluatedGrid[key] = cell;
         }
       });
 
-      return nextGrid;
+      return reEvaluatedGrid;
     });
   }, []);
 
@@ -56,7 +67,6 @@ export function useSpreadsheet() {
     } else {
       setSelectedCell(pos);
       setSelectionRange({ start: pos, end: pos });
-      // Single tap to edit
       setEditingCell(pos);
     }
   }, [selectedCell]);
@@ -66,7 +76,6 @@ export function useSpreadsheet() {
       const pos = { row, col };
       setSelectionRange({ start: selectedCell, end: pos });
       
-      // If we are selecting a range (dragging), we shouldn't be editing
       if (selectedCell.row !== row || selectedCell.col !== col) {
         setEditingCell(null);
       }
@@ -99,7 +108,6 @@ export function useSpreadsheet() {
         const nextPos = { row: nextRow, col };
         setSelectedCell(nextPos);
         setSelectionRange({ start: nextPos, end: nextPos });
-        // Don't auto-edit on enter to move down, just select
         return;
       }
       if (e.key === 'Escape') {
@@ -117,8 +125,6 @@ export function useSpreadsheet() {
       } else {
         setSelectedCell(nextPos);
         setSelectionRange({ start: nextPos, end: nextPos });
-        // Optional: enable editing on arrow move? Usually arrow just selects.
-        // But user wants "Tap to write", which we handle in MouseDown.
       }
     };
 
@@ -156,7 +162,6 @@ export function useSpreadsheet() {
         updateCell(row, col, { value: '', formula: '' });
         break;
       default:
-        // Start editing on alphanumeric key press if not already editing
         if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
           setEditingCell(selectedCell);
         }
