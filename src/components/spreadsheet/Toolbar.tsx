@@ -33,7 +33,7 @@ import {
   MinusCircle,
   SortAsc,
   SortDesc,
-  Filter
+  MessageSquarePlus
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -68,6 +68,7 @@ interface ToolbarProps {
   onRowOp: (op: 'insert' | 'delete') => void;
   onColOp: (op: 'insert' | 'delete') => void;
   onSort: (direction: 'asc' | 'desc') => void;
+  onAddNote: () => void;
   filterQuery: string;
   onFilterChange: (query: string) => void;
   canUndo: boolean;
@@ -95,6 +96,7 @@ export function Toolbar({
   onRowOp,
   onColOp,
   onSort,
+  onAddNote,
   filterQuery,
   onFilterChange,
   canUndo,
@@ -262,6 +264,14 @@ export function Toolbar({
           </Button>
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onUnmerge} title="Unmerge Cell">
             <Split className="h-4 w-4" />
+          </Button>
+        </div>
+
+        <div className="h-4 w-[1px] bg-border mx-1" />
+
+        <div className="flex items-center gap-0.5">
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onAddNote} title="Add Comment / Note">
+            <MessageSquarePlus className="h-4 w-4" />
           </Button>
         </div>
 

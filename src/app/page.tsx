@@ -7,7 +7,7 @@ import { Cell } from '@/components/spreadsheet/Cell';
 import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, X, LayoutGrid, Check } from 'lucide-react';
+import { Plus, X, LayoutGrid, Check, MessageSquarePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Menubar,
@@ -125,6 +125,15 @@ export default function FederalGridPage() {
     }
   };
 
+  const handleAddNote = () => {
+    if (!selectedCell) return;
+    const currentNote = activeCellData.note || '';
+    const newNote = prompt("Enter a comment or note for this cell:", currentNote);
+    if (newNote !== null) {
+      updateCell(selectedCell.row, selectedCell.col, { note: newNote });
+    }
+  };
+
   useEffect(() => {
     const saved = localStorage.getItem('federal-grid-data-v2');
     if (saved) {
@@ -170,6 +179,10 @@ export default function FederalGridPage() {
               <MenubarItem onClick={undo} disabled={!canUndo}>Undo <MenubarShortcut>⌘Z</MenubarShortcut></MenubarItem>
               <MenubarItem onClick={redo} disabled={!canRedo}>Redo <MenubarShortcut>⌘Y</MenubarShortcut></MenubarItem>
               <MenubarSeparator />
+              <MenubarItem onClick={handleAddNote} disabled={!selectedCell}>
+                <MessageSquarePlus className="h-4 w-4 mr-2" /> Add Comment / Note
+              </MenubarItem>
+              <MenubarSeparator />
               <MenubarItem onClick={mergeCells}>Merge Selected Cells</MenubarItem>
               <MenubarItem onClick={unmergeCells}>Unmerge Cell</MenubarItem>
               <MenubarSeparator />
@@ -205,6 +218,7 @@ export default function FederalGridPage() {
           onUnmerge={unmergeCells}
           onExportCSV={exportCSV}
           onImportCSV={importCSV}
+          onAddNote={handleAddNote}
           onRowOp={(op) => {
             if (!selectedCell) return;
             if (op === 'insert') insertRow(selectedCell.row + 1);

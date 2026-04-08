@@ -16,6 +16,7 @@ export type CellData = {
   rowSpan?: number;
   colSpan?: number;
   mergedInto?: string;
+  note?: string;
 };
 
 export type GridState = Record<string, CellData>;
