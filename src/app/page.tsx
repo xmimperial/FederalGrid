@@ -51,6 +51,7 @@ export default function FederalGridPage() {
     selectedCell,
     selectionRange,
     editingCell,
+    initialEditValue,
     documentName,
     filterQuery,
     userRole,
@@ -424,6 +425,7 @@ export default function FederalGridPage() {
                         isSelected={isSelected}
                         isInRange={isInRange}
                         isEditing={isEditing}
+                        initialValue={isEditing ? initialEditValue : null}
                         onMouseDown={(shift) => handleCellMouseDown(r, c, shift)}
                         onMouseEnter={() => handleCellMouseEnter(r, c)}
                         onEdit={() => setEditingCell({ row: r, col: c })}
@@ -558,4 +560,3 @@ export default function FederalGridPage() {
     </div>
   );
 }
-

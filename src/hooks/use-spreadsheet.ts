@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useState, useCallback, useMemo } from 'react';
@@ -40,6 +41,7 @@ export function useSpreadsheet() {
   const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
   const [selectionRange, setSelectionRange] = useState<SelectionRange | null>(null);
   const [editingCell, setEditingCell] = useState<CellPosition | null>(null);
+  const [initialEditValue, setInitialEditValue] = useState<string | null>(null);
   const [documentName, setDocumentName] = useState("Untitled Federal Document");
   const [isSelecting, setIsSelecting] = useState(false);
   const [filterQuery, setFilterQuery] = useState('');
@@ -494,7 +496,8 @@ export function useSpreadsheet() {
     } else {
       setSelectedCell(pos);
       setSelectionRange({ start: pos, end: pos });
-      setEditingCell(pos);
+      setEditingCell(null);
+      setInitialEditValue(null);
     }
   }, [selectedCell]);
 
@@ -578,9 +581,9 @@ export function useSpreadsheet() {
         e.preventDefault();
         const nextCol = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
         const nextPos = { row, col: nextCol };
+        setEditingCell(null);
         setSelectedCell(nextPos);
         setSelectionRange({ start: nextPos, end: nextPos });
-        setEditingCell(nextPos);
         return;
       }
       if (e.key === 'Enter') {
@@ -662,6 +665,7 @@ export function useSpreadsheet() {
       case 'Enter': 
         if (userRole === 'editor' && !cell?.locked) {
           e.preventDefault(); 
+          setInitialEditValue(null);
           setEditingCell(selectedCell); 
         }
         break;
@@ -671,9 +675,6 @@ export function useSpreadsheet() {
         const nextPosTab = { row, col: nextColTab };
         setSelectedCell(nextPosTab);
         setSelectionRange({ start: nextPosTab, end: nextPosTab });
-        if (userRole === 'editor' && !grid[`${getColumnLabel(nextColTab)}${row + 1}`]?.locked) {
-          setEditingCell(nextPosTab);
-        }
         break;
       case 'Backspace':
       case 'Delete':
@@ -682,8 +683,17 @@ export function useSpreadsheet() {
           updateCell(row, col, { value: '', formula: '' });
         }
         break;
+      case 'F2':
+        if (userRole === 'editor' && !cell?.locked) {
+          e.preventDefault();
+          setInitialEditValue(null);
+          setEditingCell(selectedCell);
+        }
+        break;
       default:
+        // Handle printable characters to start editing
         if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && userRole === 'editor' && !cell?.locked) {
+          setInitialEditValue(e.key);
           setEditingCell(selectedCell);
         }
         break;
@@ -702,6 +712,7 @@ export function useSpreadsheet() {
     selectedCell,
     selectionRange,
     editingCell,
+    initialEditValue,
     documentName,
     filterQuery,
     userRole,

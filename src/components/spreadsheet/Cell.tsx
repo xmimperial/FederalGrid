@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useRef, useEffect, useMemo, useState } from 'react';
@@ -24,6 +25,7 @@ interface CellProps {
   isSelected: boolean;
   isInRange: boolean;
   isEditing: boolean;
+  initialValue?: string | null;
   onMouseDown: (shiftKey: boolean) => void;
   onMouseEnter: () => void;
   onEdit: () => void;
@@ -37,6 +39,7 @@ export function Cell({
   isSelected,
   isInRange,
   isEditing,
+  initialValue,
   onMouseDown,
   onMouseEnter,
   onEdit,
@@ -51,16 +54,20 @@ export function Cell({
 
   useEffect(() => {
     if (isEditing) {
-      setInputValue(data.formula || data.value);
+      // If an initial value was provided (from direct typing), use it.
+      // Otherwise use the existing formula or value.
+      setInputValue(initialValue !== null && initialValue !== undefined ? initialValue : (data.formula || data.value));
     }
-  }, [isEditing, data.formula, data.value]);
+  }, [isEditing, initialValue, data.formula, data.value]);
 
   useEffect(() => {
     if (isEditing && inputRef.current && data.type !== 'checkbox' && data.type !== 'dropdown') {
       inputRef.current.focus();
-      inputRef.current.select();
+      if (initialValue === null || initialValue === undefined) {
+        inputRef.current.select();
+      }
     }
-  }, [isEditing, data.type]);
+  }, [isEditing, data.type, initialValue]);
 
   const filteredFunctions = useMemo(() => {
     if (!inputValue.startsWith('=')) return [];
@@ -70,10 +77,6 @@ export function Cell({
   }, [inputValue]);
 
   const handleSelectSuggestion = (func: string) => {
-    const parts = inputValue.split(/[+\-*/(,]/);
-    parts.pop();
-    const prefix = inputValue.substring(0, inputValue.length - parts[parts.length - 1]?.length || 0);
-    // Rough estimation of prefix logic for replacement
     const lastOpIdx = Math.max(
       inputValue.lastIndexOf('+'),
       inputValue.lastIndexOf('-'),
@@ -182,7 +185,7 @@ export function Cell({
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}
           onBlur={() => {
-            // Delay blur to allow suggestion click
+            // Delay blur to allow suggestion click or parent event processing
             setTimeout(() => {
               onUpdate(inputValue);
               onBlur();
