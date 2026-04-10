@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useState, useCallback, useMemo } from 'react';
@@ -18,7 +17,8 @@ import {
   sortGridData,
   ChartConfig,
   ChartType,
-  computeChartData
+  computeChartData,
+  findDataBoundary
 } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -32,6 +32,7 @@ export function useSpreadsheet() {
   });
   const [history, setHistory] = useState<WorkbookState[]>([]);
   const [future, setFuture] = useState<WorkbookState[]>([]);
+  const [clipboard, setClipboard] = useState<{ data: Record<string, Partial<CellData>>, rows: number, cols: number } | null>(null);
   
   const [activeSheetName, setActiveSheetName] = useState(DEFAULT_SHEET);
   const [rows, setRows] = useState(INITIAL_ROWS);
@@ -47,7 +48,6 @@ export function useSpreadsheet() {
   const [isRowFrozen, setIsRowFrozen] = useState(false);
   const [isColFrozen, setIsColFrozen] = useState(false);
 
-  // Ensure activeSheetData always returns an object with valid grid and charts properties
   const activeSheetData = useMemo(() => {
     const sheet = workbook[activeSheetName];
     return {
@@ -133,7 +133,6 @@ export function useSpreadsheet() {
     if (currentCell?.locked && !('locked' in data)) return;
     
     setWorkbook((prevWorkbook) => {
-      pushToHistory(prevWorkbook);
       const sheet = prevWorkbook[activeSheetName] || { grid: {}, charts: [] };
       const current = sheet.grid?.[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
@@ -164,7 +163,53 @@ export function useSpreadsheet() {
 
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, grid, userRole, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, grid, userRole, reEvaluateWorkbook]);
+
+  const copy = useCallback(() => {
+    if (!selectionRange) return;
+    const { start, end } = selectionRange;
+    const minRow = Math.min(start.row, end.row);
+    const maxRow = Math.max(start.row, end.row);
+    const minCol = Math.min(start.col, end.col);
+    const maxCol = Math.max(start.col, end.col);
+
+    const copyData: Record<string, Partial<CellData>> = {};
+    for (let r = minRow; r <= maxRow; r++) {
+      for (let c = minCol; c <= maxCol; c++) {
+        const id = `${getColumnLabel(c)}${r + 1}`;
+        if (grid[id]) {
+          const { value, formula, ...rest } = grid[id];
+          copyData[`${r - minRow},${c - minCol}`] = { value, formula, ...rest };
+        }
+      }
+    }
+    setClipboard({ data: copyData, rows: maxRow - minRow + 1, cols: maxCol - minCol + 1 });
+  }, [selectionRange, grid]);
+
+  const paste = useCallback(() => {
+    if (!clipboard || !selectedCell || userRole === 'viewer') return;
+    pushToHistory(workbook);
+    
+    setWorkbook(prev => {
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
+      const nextGrid = { ...(sheet.grid || {}) };
+
+      Object.entries(clipboard.data).forEach(([relPos, cellData]) => {
+        const [relRow, relCol] = relPos.split(',').map(Number);
+        const targetRow = selectedCell.row + relRow;
+        const targetCol = selectedCell.col + relCol;
+        
+        if (targetRow < rows && targetCol < cols) {
+          const targetId = `${getColumnLabel(targetCol)}${targetRow + 1}`;
+          if (!nextGrid[targetId]?.locked) {
+            nextGrid[targetId] = { ...nextGrid[targetId], ...cellData } as CellData;
+          }
+        }
+      });
+
+      return reEvaluateWorkbook({ ...prev, [activeSheetName]: { ...sheet, grid: nextGrid } });
+    });
+  }, [clipboard, selectedCell, rows, cols, userRole, activeSheetName, workbook, pushToHistory, reEvaluateWorkbook]);
 
   const addChart = useCallback((type: ChartType, title: string) => {
     if (!selectionRange || userRole === 'viewer') return;
@@ -499,6 +544,7 @@ export function useSpreadsheet() {
   }, [workbook, activeSheetName, userRole, pushToHistory, reEvaluateWorkbook]);
 
   const handleKeyDown = useCallback((e: any) => {
+    // Undo/Redo
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') {
       e.preventDefault();
       if (e.shiftKey) redo(); else undo();
@@ -507,6 +553,18 @@ export function useSpreadsheet() {
     if ((e.ctrlKey || e.metaKey) && e.key === 'y') {
       e.preventDefault();
       redo();
+      return;
+    }
+
+    // Copy/Paste
+    if ((e.ctrlKey || e.metaKey) && e.key === 'c' && !editingCell) {
+      e.preventDefault();
+      copy();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'v' && !editingCell) {
+      e.preventDefault();
+      paste();
       return;
     }
 
@@ -552,11 +610,55 @@ export function useSpreadsheet() {
       }
     };
 
+    // Insert/Delete Shortcuts
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === '+') {
+      e.preventDefault();
+      insertRow(row + 1);
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+      e.preventDefault();
+      deleteRow(row + 1);
+      return;
+    }
+
     switch (e.key) {
-      case 'ArrowUp': e.preventDefault(); moveSelection(Math.max(0, row - 1), col, e.shiftKey); break;
-      case 'ArrowDown': e.preventDefault(); moveSelection(Math.min(rows - 1, row + 1), col, e.shiftKey); break;
-      case 'ArrowLeft': e.preventDefault(); moveSelection(row, Math.max(0, col - 1), e.shiftKey); break;
-      case 'ArrowRight': e.preventDefault(); moveSelection(row, Math.min(cols - 1, col + 1), e.shiftKey); break;
+      case 'ArrowUp': 
+        e.preventDefault(); 
+        if (e.ctrlKey || e.metaKey) {
+          const bound = findDataBoundary(grid, row, col, 'up', rows, cols);
+          moveSelection(bound.row, bound.col, e.shiftKey);
+        } else {
+          moveSelection(Math.max(0, row - 1), col, e.shiftKey); 
+        }
+        break;
+      case 'ArrowDown': 
+        e.preventDefault(); 
+        if (e.ctrlKey || e.metaKey) {
+          const bound = findDataBoundary(grid, row, col, 'down', rows, cols);
+          moveSelection(bound.row, bound.col, e.shiftKey);
+        } else {
+          moveSelection(Math.min(rows - 1, row + 1), col, e.shiftKey); 
+        }
+        break;
+      case 'ArrowLeft': 
+        e.preventDefault(); 
+        if (e.ctrlKey || e.metaKey) {
+          const bound = findDataBoundary(grid, row, col, 'left', rows, cols);
+          moveSelection(bound.row, bound.col, e.shiftKey);
+        } else {
+          moveSelection(row, Math.max(0, col - 1), e.shiftKey); 
+        }
+        break;
+      case 'ArrowRight': 
+        e.preventDefault(); 
+        if (e.ctrlKey || e.metaKey) {
+          const bound = findDataBoundary(grid, row, col, 'right', rows, cols);
+          moveSelection(bound.row, bound.col, e.shiftKey);
+        } else {
+          moveSelection(row, Math.min(cols - 1, col + 1), e.shiftKey); 
+        }
+        break;
       case 'Enter': 
         if (userRole === 'editor' && !cell?.locked) {
           e.preventDefault(); 
@@ -576,6 +678,7 @@ export function useSpreadsheet() {
       case 'Backspace':
       case 'Delete':
         if (userRole === 'editor' && !cell?.locked) {
+          pushToHistory(workbook);
           updateCell(row, col, { value: '', formula: '' });
         }
         break;
@@ -585,7 +688,7 @@ export function useSpreadsheet() {
         }
         break;
     }
-  }, [selectedCell, editingCell, rows, cols, updateCell, undo, redo, grid, userRole]);
+  }, [selectedCell, editingCell, rows, cols, grid, userRole, copy, paste, undo, redo, insertRow, deleteRow, updateCell, workbook, pushToHistory]);
 
   return {
     workbook,
@@ -638,6 +741,8 @@ export function useSpreadsheet() {
     exportCSV,
     importCSV,
     addChart,
-    removeChart
+    removeChart,
+    copy,
+    paste
   };
 }

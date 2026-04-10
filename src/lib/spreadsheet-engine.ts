@@ -494,3 +494,63 @@ export function computeChartData(grid: GridState, range: string): any[] {
   }
   return data;
 }
+
+export function findDataBoundary(
+  grid: GridState,
+  startRow: number,
+  startCol: number,
+  direction: 'up' | 'down' | 'left' | 'right',
+  maxRows: number,
+  maxCols: number
+): { row: number; col: number } {
+  let r = startRow;
+  let c = startCol;
+  
+  const isFilled = (row: number, col: number) => {
+    const id = `${getColumnLabel(col)}${row + 1}`;
+    const val = grid[id]?.value || '';
+    return val !== '';
+  };
+
+  const startFilled = isFilled(r, c);
+
+  const step = () => {
+    if (direction === 'up') r--;
+    else if (direction === 'down') r++;
+    else if (direction === 'left') c--;
+    else if (direction === 'right') c++;
+  };
+
+  const isValid = () => r >= 0 && r < maxRows && c >= 0 && c < maxCols;
+
+  // Jump to the next transition
+  while (isValid()) {
+    step();
+    if (!isValid()) {
+      // Return previous valid step
+      if (direction === 'up') r++;
+      else if (direction === 'down') r--;
+      else if (direction === 'left') c++;
+      else if (direction === 'right') c--;
+      break;
+    }
+    
+    const currentFilled = isFilled(r, c);
+    
+    // If we were in data, stop at the last filled cell before an empty one
+    if (startFilled && !currentFilled) {
+      if (direction === 'up') r++;
+      else if (direction === 'down') r--;
+      else if (direction === 'left') c++;
+      else if (direction === 'right') c--;
+      break;
+    }
+    
+    // If we were in empty space, stop at the first filled cell we find
+    if (!startFilled && currentFilled) {
+      break;
+    }
+  }
+
+  return { row: Math.max(0, Math.min(maxRows - 1, r)), col: Math.max(0, Math.min(maxCols - 1, c)) };
+}
