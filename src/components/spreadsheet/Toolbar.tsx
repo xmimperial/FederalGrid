@@ -1,3 +1,4 @@
+
 "use client"
 
 import { Button } from "@/components/ui/button";
@@ -45,7 +46,10 @@ import {
   PieChart,
   AreaChart as AreaChartIcon,
   ScatterChart,
-  Printer
+  Printer,
+  HelpCircle,
+  Command,
+  FunctionSquare
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -58,9 +62,18 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
-import { useRef } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { useRef, useState } from "react";
 import { CellType, ValidationRule, ConditionalRule, ChartType } from "@/lib/spreadsheet-engine";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface ToolbarProps {
   sheetName: string;
@@ -241,6 +254,81 @@ export function Toolbar({
             accept=".csv" 
             className="hidden" 
           />
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="ghost" size="sm" title="Help & Guides">
+                <HelpCircle className="h-4 w-4 mr-1 text-primary" /> Help
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl">
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <HelpCircle className="h-5 w-5 text-primary" /> Apex Document Suite Help Center
+                </DialogTitle>
+                <DialogDescription>
+                  Reference guide for formulas, keyboard shortcuts, and document management.
+                </DialogDescription>
+              </DialogHeader>
+              <ScrollArea className="max-h-[60vh] pr-4">
+                <div className="space-y-6 py-4">
+                  <section>
+                    <h3 className="text-sm font-bold flex items-center gap-2 mb-3 text-primary">
+                      <FunctionSquare className="h-4 w-4" /> Supported Formulas
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {[
+                        { name: "SUM(range)", desc: "Calculates the total of a numeric range. e.g., =SUM(A1:A10)" },
+                        { name: "AVG(range)", desc: "Calculates the average of a numeric range. e.g., =AVG(B1:B5)" },
+                        { name: "MIN/MAX(range)", desc: "Finds the smallest or largest value in a range." },
+                        { name: "COUNT(range)", desc: "Counts the number of cells in a range." },
+                        { name: "ROUND(val, digits)", desc: "Rounds a value to specified decimal places." },
+                        { name: "IF(cond, true, false)", desc: "Logical test. e.g., =IF(A1>10, \"High\", \"Low\")" },
+                      ].map((f) => (
+                        <div key={f.name} className="p-2 border rounded bg-muted/30">
+                          <code className="text-xs font-bold text-primary">{f.name}</code>
+                          <p className="text-[11px] text-muted-foreground mt-1">{f.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section>
+                    <h3 className="text-sm font-bold flex items-center gap-2 mb-3 text-primary">
+                      <Command className="h-4 w-4" /> Keyboard Shortcuts
+                    </h3>
+                    <div className="space-y-2">
+                      {[
+                        { key: "Ctrl + C / V", desc: "Copy and Paste selected cells or ranges." },
+                        { key: "Ctrl + Z / Y", desc: "Undo and Redo your last actions." },
+                        { key: "Ctrl + Arrows", desc: "Jump to the edge of data regions." },
+                        { key: "Shift + Arrows", desc: "Extend selection across multiple cells." },
+                        { key: "Ctrl + Shift + +", desc: "Insert a new row at current position." },
+                        { key: "Ctrl + -", desc: "Delete the currently selected row." },
+                        { key: "Enter", desc: "Edit selected cell (Editor mode only)." },
+                        { key: "Tab", desc: "Move selection right (Shift+Tab to move left)." },
+                        { key: "Esc", desc: "Cancel cell editing or clear selection." },
+                      ].map((s) => (
+                        <div key={s.key} className="flex items-center justify-between text-xs py-1.5 border-b border-dashed">
+                          <kbd className="px-2 py-0.5 bg-muted rounded border font-mono font-bold text-[10px]">{s.key}</kbd>
+                          <span className="text-muted-foreground">{s.desc}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+
+                  <section>
+                    <h3 className="text-sm font-bold mb-2 text-primary">Sheet Features</h3>
+                    <ul className="text-xs space-y-2 text-muted-foreground list-disc pl-4">
+                      <li><strong>Conditional Formatting:</strong> Set rules to highlight data automatically based on values.</li>
+                      <li><strong>Data Validation:</strong> Restrict input to numbers, text, or dates to prevent errors.</li>
+                      <li><strong>Cell Locking:</strong> Protect critical formulas or data from accidental edits.</li>
+                      <li><strong>Autosave:</strong> Your work is automatically saved and versions are tracked in history.</li>
+                    </ul>
+                  </section>
+                </div>
+              </ScrollArea>
+            </DialogContent>
+          </Dialog>
           <Button variant="ghost" size="sm" onClick={onPrint} title="Print Document">
             <Printer className="h-4 w-4 mr-1 text-primary" /> Print
           </Button>
