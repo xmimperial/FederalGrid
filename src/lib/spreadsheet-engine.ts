@@ -19,6 +19,16 @@ export type ConditionalRule = {
   };
 };
 
+export type ChartType = 'bar' | 'line' | 'pie' | 'area' | 'scatter';
+
+export type ChartConfig = {
+  id: string;
+  type: ChartType;
+  range: string; // e.g., "A1:B10"
+  title: string;
+  data: any[]; // Computed data for Recharts
+};
+
 export type CellData = {
   value: string;
   formula: string;
@@ -41,7 +51,11 @@ export type CellData = {
 };
 
 export type GridState = Record<string, CellData>;
-export type WorkbookState = Record<string, GridState>;
+export type SheetData = {
+  grid: GridState;
+  charts?: ChartConfig[];
+};
+export type WorkbookState = Record<string, SheetData>;
 
 export type CellPosition = { row: number; col: number };
 
@@ -241,9 +255,11 @@ export const evaluateFormula = (
   let expression = formula.substring(1).toUpperCase();
 
   const getValuesFromRange = (rangeStr: string, sheetName: string): number[] => {
-    const [start, end] = rangeStr.split(':');
+    const parts = rangeStr.split(':');
+    if (parts.length !== 2) return [];
+    const [start, end] = parts;
     const cells = getRangeCells(start, end);
-    const grid = workbook[sheetName] || {};
+    const grid = workbook[sheetName]?.grid || {};
     return cells.map(cell => {
       const val = grid[cell]?.value || '0';
       const num = parseFloat(val);
@@ -274,7 +290,7 @@ export const evaluateFormula = (
     expression = expression.replace(/IF\(([^,]+),([^,]+),([^)]+)\)/g, (match, condition, trueVal, falseVal) => {
       const evalCondition = condition.replace(/([A-Z0-9_]+!)?([A-Z]+\d+)/g, (match, sheetPart, ref) => {
         const sheetName = sheetPart ? sheetPart.replace('!', '') : activeSheetName;
-        const grid = workbook[sheetName] || {};
+        const grid = workbook[sheetName]?.grid || {};
         const val = grid[ref]?.value || '0';
         return isNaN(parseFloat(val)) ? `"${val}"` : val;
       });
@@ -299,7 +315,7 @@ export const evaluateFormula = (
         ref = parts[1];
       }
 
-      const grid = workbook[sheetName] || {};
+      const grid = workbook[sheetName]?.grid || {};
       const cellData = grid[ref];
       let val = '0';
       
@@ -445,4 +461,36 @@ export function sortGridData(
   });
 
   return nextGrid;
+}
+
+export function computeChartData(grid: GridState, range: string): any[] {
+  const [start, end] = range.split(':');
+  if (!start || !end) return [];
+  
+  const cells = getRangeCells(start, end);
+  const startRef = parseCellReference(start);
+  const endRef = parseCellReference(end);
+  if (!startRef || !endRef) return [];
+  
+  const startCol = getColumnIndex(startRef.col);
+  const endCol = getColumnIndex(endRef.col);
+  const startRow = Math.min(startRef.row, endRef.row);
+  const endRow = Math.max(startRef.row, endRef.row);
+
+  const data: any[] = [];
+  for (let r = startRow; r <= endRow; r++) {
+    const rowObj: any = { name: `Row ${r}` };
+    for (let c = startCol; c <= endCol; c++) {
+      const id = `${getColumnLabel(c)}${r}`;
+      const cell = grid[id];
+      const val = parseFloat(cell?.value || '0');
+      rowObj[getColumnLabel(c)] = isNaN(val) ? 0 : val;
+      // If it's a label (first row of selection usually), use its value as row name
+      if (r === startRow && c === startCol && isNaN(parseFloat(cell?.value || ''))) {
+         rowObj.name = cell?.value || `Row ${r}`;
+      }
+    }
+    data.push(rowObj);
+  }
+  return data;
 }

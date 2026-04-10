@@ -4,10 +4,11 @@ import { useSpreadsheet } from '@/hooks/use-spreadsheet';
 import { Toolbar } from '@/components/spreadsheet/Toolbar';
 import { FormulaBar } from '@/components/spreadsheet/FormulaBar';
 import { Cell } from '@/components/spreadsheet/Cell';
+import { ChartSection } from '@/components/spreadsheet/ChartSection';
 import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, X, LayoutGrid, Check, MessageSquarePlus, ShieldCheck, ShieldAlert } from 'lucide-react';
+import { Plus, X, LayoutGrid, Check, MessageSquarePlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Menubar,
@@ -24,6 +25,7 @@ export default function FederalGridPage() {
   const {
     workbook,
     grid,
+    charts,
     activeSheetName,
     sheetNames,
     rows,
@@ -69,7 +71,9 @@ export default function FederalGridPage() {
     canUndo,
     canRedo,
     exportCSV,
-    importCSV
+    importCSV,
+    addChart,
+    removeChart
   } = useSpreadsheet();
 
   const { toast } = useToast();
@@ -80,15 +84,12 @@ export default function FederalGridPage() {
 
   const stats = useMemo(() => {
     if (!selectionRange) return { sum: 0, avg: 0, count: 0 };
-    
     let sum = 0;
     let count = 0;
-    
     const minRow = Math.min(selectionRange.start.row, selectionRange.end.row);
     const maxRow = Math.max(selectionRange.start.row, selectionRange.end.row);
     const minCol = Math.min(selectionRange.start.col, selectionRange.end.col);
     const maxCol = Math.max(selectionRange.start.col, selectionRange.end.col);
-
     for (let r = minRow; r <= maxRow; r++) {
       for (let c = minCol; c <= maxCol; c++) {
         const id = `${getColumnLabel(c)}${r + 1}`;
@@ -99,7 +100,6 @@ export default function FederalGridPage() {
         }
       }
     }
-    
     return {
       sum: sum,
       avg: count > 0 ? sum / count : 0,
@@ -116,13 +116,13 @@ export default function FederalGridPage() {
     }));
     toast({
       title: "Document Saved",
-      description: "Federal Apex Document and edit history have been successfully synchronized to the secure cloud.",
+      description: "Federal Apex Document, charts, and edit history have been successfully synchronized to the secure cloud.",
     });
   };
 
   const handleNew = () => {
     if (confirm("Create a new document? Any unsaved changes will be lost.")) {
-      setWorkbook({ "Sheet1": {} });
+      setWorkbook({ "Sheet1": { grid: {}, charts: [] } });
       setActiveSheetName("Sheet1");
       setDocumentName("New Federal Document");
       setHistory([]);
@@ -132,7 +132,7 @@ export default function FederalGridPage() {
 
   const handleDelete = () => {
     if (confirm("Are you sure you want to delete this federal document?")) {
-      setWorkbook({ "Sheet1": {} });
+      setWorkbook({ "Sheet1": { grid: {}, charts: [] } });
       setActiveSheetName("Sheet1");
       setDocumentName("Untitled Spreadsheet");
       setHistory([]);
@@ -244,6 +244,7 @@ export default function FederalGridPage() {
             updateCell(selectedCell.row, selectedCell.col, { conditionalRules: [...currentRules, rule] });
           }}
           onToggleLock={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { locked: !activeCellData.locked })}
+          onAddChart={addChart}
           userRole={userRole}
           onRoleChange={setUserRole}
           isCellLocked={activeCellData.locked || false}
@@ -283,76 +284,80 @@ export default function FederalGridPage() {
         }}
       />
 
-      <div className="flex-1 overflow-auto bg-[#f8f9fa]">
-        <div 
-          className="spreadsheet-grid min-w-max"
-          style={{ '--cols': cols } as React.CSSProperties}
-        >
-          {/* Header Row */}
-          <div className="header-cell sticky top-0 left-0 z-30 bg-[#f1f3f4]"></div>
-          
-          {Array.from({ length: cols }).map((_, i) => (
-            <div key={`col-${i}`} className="header-cell sticky top-0 z-20 bg-[#f1f3f4]">
-              {getColumnLabel(i)}
-            </div>
-          ))}
-
-          {/* Data Rows */}
-          {visibleRows.map((r) => (
-            <div key={`row-container-${r}`} className="contents">
-              <div className={cn(
-                "header-cell sticky left-0 bg-[#f1f3f4]",
-                isRowFrozen && r === 0 ? "z-30 top-[28px]" : "z-20"
-              )}>
-                {r + 1}
+      <div className="flex-1 overflow-auto bg-[#f8f9fa] flex flex-col">
+        <div className="flex-1 min-h-[400px]">
+          <div 
+            className="spreadsheet-grid min-w-max"
+            style={{ '--cols': cols } as React.CSSProperties}
+          >
+            {/* Header Row */}
+            <div className="header-cell sticky top-0 left-0 z-30 bg-[#f1f3f4]"></div>
+            
+            {Array.from({ length: cols }).map((_, i) => (
+              <div key={`col-${i}`} className="header-cell sticky top-0 z-20 bg-[#f1f3f4]">
+                {getColumnLabel(i)}
               </div>
-              
-              {Array.from({ length: cols }).map((_, c) => {
-                const id = `${getColumnLabel(c)}${r + 1}`;
-                const data = grid[id] || { value: '', formula: '' };
-                
-                if (data.mergedInto) return null;
+            ))}
 
-                const isSelected = selectedCell?.row === r && selectedCell?.col === c;
-                const isInRange = isCellInRange(r, c, selectionRange);
-                const isEditing = editingCell?.row === r && editingCell?.col === c;
+            {/* Data Rows */}
+            {visibleRows.map((r) => (
+              <div key={`row-container-${r}`} className="contents">
+                <div className={cn(
+                  "header-cell sticky left-0 bg-[#f1f3f4]",
+                  isRowFrozen && r === 0 ? "z-30 top-[28px]" : "z-20"
+                )}>
+                  {r + 1}
+                </div>
                 
-                // Freeze logic
-                const isFrozenRow = isRowFrozen && r === 0;
-                const isFrozenCol = isColFrozen && c === 0;
+                {Array.from({ length: cols }).map((_, c) => {
+                  const id = `${getColumnLabel(c)}${r + 1}`;
+                  const data = grid[id] || { value: '', formula: '' };
+                  
+                  if (data.mergedInto) return null;
 
-                return (
-                  <div 
-                    key={id}
-                    style={{
-                      gridRow: data.rowSpan ? `span ${data.rowSpan}` : undefined,
-                      gridColumn: data.colSpan ? `span ${data.colSpan}` : undefined,
-                    }}
-                    className={cn(
-                      "contents",
-                      isFrozenRow && "sticky top-[28px] z-10",
-                      isFrozenCol && "sticky left-[40px] z-10",
-                      isFrozenRow && isFrozenCol && "z-20"
-                    )}
-                  >
-                    <Cell 
-                      data={data}
-                      isSelected={isSelected}
-                      isInRange={isInRange}
-                      isEditing={isEditing}
-                      onMouseDown={(shift) => handleCellMouseDown(r, c, shift)}
-                      onMouseEnter={() => handleCellMouseEnter(r, c)}
-                      onEdit={() => setEditingCell({ row: r, col: c })}
-                      onUpdate={(val) => updateCell(r, c, { value: val })}
-                      onBlur={() => setEditingCell(null)}
-                      isReadOnly={userRole === 'viewer'}
-                    />
-                  </div>
-                );
-              })}
-            </div>
-          ))}
+                  const isSelected = selectedCell?.row === r && selectedCell?.col === c;
+                  const isInRange = isCellInRange(r, c, selectionRange);
+                  const isEditing = editingCell?.row === r && editingCell?.col === c;
+                  
+                  // Freeze logic
+                  const isFrozenRow = isRowFrozen && r === 0;
+                  const isFrozenCol = isColFrozen && c === 0;
+
+                  return (
+                    <div 
+                      key={id}
+                      style={{
+                        gridRow: data.rowSpan ? `span ${data.rowSpan}` : undefined,
+                        gridColumn: data.colSpan ? `span ${data.colSpan}` : undefined,
+                      }}
+                      className={cn(
+                        "contents",
+                        isFrozenRow && "sticky top-[28px] z-10",
+                        isFrozenCol && "sticky left-[40px] z-10",
+                        isFrozenRow && isFrozenCol && "z-20"
+                      )}
+                    >
+                      <Cell 
+                        data={data}
+                        isSelected={isSelected}
+                        isInRange={isInRange}
+                        isEditing={isEditing}
+                        onMouseDown={(shift) => handleCellMouseDown(r, c, shift)}
+                        onMouseEnter={() => handleCellMouseEnter(r, c)}
+                        onEdit={() => setEditingCell({ row: r, col: c })}
+                        onUpdate={(val) => updateCell(r, c, { value: val })}
+                        onBlur={() => setEditingCell(null)}
+                        isReadOnly={userRole === 'viewer'}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
         </div>
+        
+        <ChartSection charts={charts} onRemove={removeChart} />
       </div>
 
       <div className="bg-white border-t h-10 flex items-center px-2 gap-1 overflow-x-auto select-none">

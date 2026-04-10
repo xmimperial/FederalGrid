@@ -14,7 +14,10 @@ import {
   CellType,
   shiftFormulaReferences,
   getColumnIndex,
-  sortGridData
+  sortGridData,
+  ChartConfig,
+  ChartType,
+  computeChartData
 } from '@/lib/spreadsheet-engine';
 
 const INITIAL_ROWS = 50;
@@ -23,7 +26,9 @@ const DEFAULT_SHEET = "Sheet1";
 const HISTORY_LIMIT = 50;
 
 export function useSpreadsheet() {
-  const [workbook, setWorkbook] = useState<WorkbookState>({ [DEFAULT_SHEET]: {} });
+  const [workbook, setWorkbook] = useState<WorkbookState>({ 
+    [DEFAULT_SHEET]: { grid: {}, charts: [] } 
+  });
   const [history, setHistory] = useState<WorkbookState[]>([]);
   const [future, setFuture] = useState<WorkbookState[]>([]);
   
@@ -41,7 +46,9 @@ export function useSpreadsheet() {
   const [isRowFrozen, setIsRowFrozen] = useState(false);
   const [isColFrozen, setIsColFrozen] = useState(false);
 
-  const grid = useMemo(() => workbook[activeSheetName] || {}, [workbook, activeSheetName]);
+  const activeSheetData = useMemo(() => workbook[activeSheetName] || { grid: {}, charts: [] }, [workbook, activeSheetName]);
+  const grid = activeSheetData.grid;
+  const charts = activeSheetData.charts || [];
 
   const visibleRows = useMemo(() => {
     if (!filterQuery) return Array.from({ length: rows }, (_, i) => i);
@@ -63,10 +70,8 @@ export function useSpreadsheet() {
 
   const undo = useCallback(() => {
     if (history.length === 0 || userRole === 'viewer') return;
-    
     const previous = history[history.length - 1];
     const newHistory = history.slice(0, history.length - 1);
-    
     setFuture(prev => [workbook, ...prev.slice(0, HISTORY_LIMIT - 1)]);
     setHistory(newHistory);
     setWorkbook(previous);
@@ -74,10 +79,8 @@ export function useSpreadsheet() {
 
   const redo = useCallback(() => {
     if (future.length === 0 || userRole === 'viewer') return;
-    
     const next = future[0];
     const newFuture = future.slice(1);
-    
     setHistory(prev => [...prev.slice(-(HISTORY_LIMIT - 1)), workbook]);
     setFuture(newFuture);
     setWorkbook(next);
@@ -86,8 +89,10 @@ export function useSpreadsheet() {
   const reEvaluateWorkbook = useCallback((nextWorkbook: WorkbookState): WorkbookState => {
     const finalWorkbook: WorkbookState = {};
     Object.keys(nextWorkbook).forEach(sheetName => {
-      const sheetGrid = nextWorkbook[sheetName];
+      const sheet = nextWorkbook[sheetName];
+      const sheetGrid = sheet.grid;
       const reEvaluatedGrid: GridState = {};
+      
       Object.keys(sheetGrid).forEach(key => {
         const cell = sheetGrid[key];
         if (cell.formula && cell.formula.startsWith('=')) {
@@ -99,25 +104,29 @@ export function useSpreadsheet() {
           reEvaluatedGrid[key] = cell;
         }
       });
-      finalWorkbook[sheetName] = reEvaluatedGrid;
+
+      const updatedCharts = (sheet.charts || []).map(chart => ({
+        ...chart,
+        data: computeChartData(reEvaluatedGrid, chart.range)
+      }));
+
+      finalWorkbook[sheetName] = { grid: reEvaluatedGrid, charts: updatedCharts };
     });
     return finalWorkbook;
   }, []);
 
   const updateCell = useCallback((row: number, col: number, data: Partial<CellData>) => {
     const cellId = `${getColumnLabel(col)}${row + 1}`;
-    const activeGrid = workbook[activeSheetName] || {};
+    const activeGrid = grid;
     const currentCell = activeGrid[cellId];
 
-    // Check permissions
     if (userRole === 'viewer') return;
-    if (currentCell?.locked && !('locked' in data)) return; // Only allow updating 'locked' status if locked
+    if (currentCell?.locked && !('locked' in data)) return;
     
     setWorkbook((prevWorkbook) => {
       pushToHistory(prevWorkbook);
-
-      const grid = prevWorkbook[activeSheetName] || {};
-      const current = grid[cellId] || { value: '', formula: '' };
+      const sheet = prevWorkbook[activeSheetName] || { grid: {}, charts: [] };
+      const current = sheet.grid[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
       
       if (data.formula !== undefined) {
@@ -141,19 +150,63 @@ export function useSpreadsheet() {
 
       const nextWorkbook = { 
         ...prevWorkbook, 
-        [activeSheetName]: { ...grid, [cellId]: updated } 
+        [activeSheetName]: { ...sheet, grid: { ...sheet.grid, [cellId]: updated } } 
       };
 
       return reEvaluateWorkbook(nextWorkbook);
     });
-  }, [activeSheetName, workbook, userRole, pushToHistory, reEvaluateWorkbook]);
+  }, [activeSheetName, grid, userRole, pushToHistory, reEvaluateWorkbook]);
+
+  const addChart = useCallback((type: ChartType, title: string) => {
+    if (!selectionRange || userRole === 'viewer') return;
+    const startLabel = `${getColumnLabel(selectionRange.start.col)}${selectionRange.start.row + 1}`;
+    const endLabel = `${getColumnLabel(selectionRange.end.col)}${selectionRange.end.row + 1}`;
+    const range = `${startLabel}:${endLabel}`;
+
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const sheet = prev[activeSheetName];
+      const newChart: ChartConfig = {
+        id: Math.random().toString(36).substr(2, 9),
+        type,
+        title,
+        range,
+        data: computeChartData(sheet.grid, range)
+      };
+      
+      const nextWorkbook = {
+        ...prev,
+        [activeSheetName]: {
+          ...sheet,
+          charts: [...(sheet.charts || []), newChart]
+        }
+      };
+      return nextWorkbook;
+    });
+  }, [activeSheetName, selectionRange, userRole, pushToHistory]);
+
+  const removeChart = useCallback((id: string) => {
+    if (userRole === 'viewer') return;
+    setWorkbook(prev => {
+      pushToHistory(prev);
+      const sheet = prev[activeSheetName];
+      return {
+        ...prev,
+        [activeSheetName]: {
+          ...sheet,
+          charts: (sheet.charts || []).filter(c => c.id !== id)
+        }
+      };
+    });
+  }, [activeSheetName, userRole, pushToHistory]);
 
   const sortRows = useCallback((colIdx: number, direction: 'asc' | 'desc') => {
     if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
-      const sortedGrid = sortGridData(prev[activeSheetName], rows, cols, colIdx, direction);
-      const nextWorkbook = { ...prev, [activeSheetName]: sortedGrid };
+      const sheet = prev[activeSheetName];
+      const sortedGrid = sortGridData(sheet.grid, rows, cols, colIdx, direction);
+      const nextWorkbook = { ...prev, [activeSheetName]: { ...sheet, grid: sortedGrid } };
       return reEvaluateWorkbook(nextWorkbook);
     });
   }, [activeSheetName, rows, cols, userRole, pushToHistory, reEvaluateWorkbook]);
@@ -163,18 +216,15 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
+      const sheet = prev[activeSheetName];
       const nextGrid: GridState = {};
 
-      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+      Object.entries(sheet.grid).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         const colLabel = match[1];
         let row = parseInt(match[2], 10);
-
-        if (row > index) {
-          row += 1;
-        }
-
+        if (row > index) row += 1;
         const newKey = `${colLabel}${row}`;
         nextGrid[newKey] = {
           ...cell,
@@ -182,7 +232,7 @@ export function useSpreadsheet() {
         };
       });
 
-      nextWorkbook[activeSheetName] = nextGrid;
+      nextWorkbook[activeSheetName] = { ...sheet, grid: nextGrid };
       setRows(r => r + 1);
       return reEvaluateWorkbook(nextWorkbook);
     });
@@ -193,19 +243,16 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
+      const sheet = prev[activeSheetName];
       const nextGrid: GridState = {};
 
-      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+      Object.entries(sheet.grid).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         const colLabel = match[1];
         let row = parseInt(match[2], 10);
-
         if (row === index) return;
-        if (row > index) {
-          row -= 1;
-        }
-
+        if (row > index) row -= 1;
         const newKey = `${colLabel}${row}`;
         nextGrid[newKey] = {
           ...cell,
@@ -213,7 +260,7 @@ export function useSpreadsheet() {
         };
       });
 
-      nextWorkbook[activeSheetName] = nextGrid;
+      nextWorkbook[activeSheetName] = { ...sheet, grid: nextGrid };
       setRows(r => Math.max(1, r - 1));
       return reEvaluateWorkbook(nextWorkbook);
     });
@@ -224,19 +271,16 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
+      const sheet = prev[activeSheetName];
       const nextGrid: GridState = {};
 
-      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+      Object.entries(sheet.grid).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         let colLabel = match[1];
         const row = match[2];
         let colIdx = getColumnIndex(colLabel);
-
-        if (colIdx >= index) {
-          colIdx += 1;
-        }
-
+        if (colIdx >= index) colIdx += 1;
         const newKey = `${getColumnLabel(colIdx)}${row}`;
         nextGrid[newKey] = {
           ...cell,
@@ -244,7 +288,7 @@ export function useSpreadsheet() {
         };
       });
 
-      nextWorkbook[activeSheetName] = nextGrid;
+      nextWorkbook[activeSheetName] = { ...sheet, grid: nextGrid };
       setCols(c => c + 1);
       return reEvaluateWorkbook(nextWorkbook);
     });
@@ -255,20 +299,17 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
+      const sheet = prev[activeSheetName];
       const nextGrid: GridState = {};
 
-      Object.entries(prev[activeSheetName]).forEach(([key, cell]) => {
+      Object.entries(sheet.grid).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         const colLabel = match[1];
         const row = match[2];
         let colIdx = getColumnIndex(colLabel);
-
         if (colIdx === index) return;
-        if (colIdx > index) {
-          colIdx -= 1;
-        }
-
+        if (colIdx > index) colIdx -= 1;
         const newKey = `${getColumnLabel(colIdx)}${row}`;
         nextGrid[newKey] = {
           ...cell,
@@ -276,7 +317,7 @@ export function useSpreadsheet() {
         };
       });
 
-      nextWorkbook[activeSheetName] = nextGrid;
+      nextWorkbook[activeSheetName] = { ...sheet, grid: nextGrid };
       setCols(c => Math.max(1, c - 1));
       return reEvaluateWorkbook(nextWorkbook);
     });
@@ -298,8 +339,8 @@ export function useSpreadsheet() {
 
     setWorkbook(prev => {
       pushToHistory(prev);
-      const nextWorkbook = { ...prev };
-      const nextGrid = { ...nextWorkbook[activeSheetName] };
+      const sheet = prev[activeSheetName];
+      const nextGrid = { ...sheet.grid };
 
       nextGrid[masterId] = {
         ...nextGrid[masterId] || { value: '', formula: '' },
@@ -321,8 +362,7 @@ export function useSpreadsheet() {
         }
       }
 
-      nextWorkbook[activeSheetName] = nextGrid;
-      return nextWorkbook;
+      return { ...prev, [activeSheetName]: { ...sheet, grid: nextGrid } };
     });
   }, [selectionRange, userRole, activeSheetName, pushToHistory]);
 
@@ -331,14 +371,12 @@ export function useSpreadsheet() {
     const masterId = `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}`;
     
     setWorkbook(prev => {
-      const grid = prev[activeSheetName] || {};
-      const master = grid[masterId];
+      const sheet = prev[activeSheetName];
+      const master = sheet.grid[masterId];
       if (!master || (!master.rowSpan && !master.colSpan)) return prev;
 
       pushToHistory(prev);
-      const nextWorkbook = { ...prev };
-      const nextGrid = { ...nextWorkbook[activeSheetName] };
-
+      const nextGrid = { ...sheet.grid };
       const rowSpan = master.rowSpan || 1;
       const colSpan = master.colSpan || 1;
 
@@ -356,8 +394,7 @@ export function useSpreadsheet() {
         }
       }
 
-      nextWorkbook[activeSheetName] = nextGrid;
-      return nextWorkbook;
+      return { ...prev, [activeSheetName]: { ...sheet, grid: nextGrid } };
     });
   }, [selectedCell, userRole, activeSheetName, pushToHistory]);
 
@@ -365,7 +402,7 @@ export function useSpreadsheet() {
     if (userRole === 'viewer') return;
     pushToHistory(workbook);
     const newName = `Sheet${Object.keys(workbook).length + 1}`;
-    setWorkbook(prev => ({ ...prev, [newName]: {} }));
+    setWorkbook(prev => ({ ...prev, [newName]: { grid: {}, charts: [] } }));
     setActiveSheetName(newName);
   }, [workbook, userRole, pushToHistory]);
 
@@ -397,7 +434,6 @@ export function useSpreadsheet() {
   const handleCellMouseDown = useCallback((row: number, col: number, shiftKey: boolean) => {
     const pos = { row, col };
     setIsSelecting(true);
-    
     if (shiftKey && selectedCell) {
       setSelectionRange({ start: selectedCell, end: pos });
       setEditingCell(null);
@@ -444,7 +480,8 @@ export function useSpreadsheet() {
         const importedGrid = parseCSV(content);
         pushToHistory(workbook);
         setWorkbook(prev => {
-          const next = { ...prev, [activeSheetName]: importedGrid };
+          const sheet = prev[activeSheetName];
+          const next = { ...prev, [activeSheetName]: { ...sheet, grid: importedGrid } };
           return reEvaluateWorkbook(next);
         });
       }
@@ -465,7 +502,6 @@ export function useSpreadsheet() {
     }
 
     if (!selectedCell) return;
-
     const { row, col } = selectedCell;
     const cellId = `${getColumnLabel(col)}${row + 1}`;
     const cell = grid[cellId];
@@ -545,6 +581,7 @@ export function useSpreadsheet() {
   return {
     workbook,
     grid,
+    charts,
     activeSheetName,
     sheetNames: Object.keys(workbook),
     rows,
@@ -590,6 +627,8 @@ export function useSpreadsheet() {
     canUndo: history.length > 0 && userRole === 'editor',
     canRedo: future.length > 0 && userRole === 'editor',
     exportCSV,
-    importCSV
+    importCSV,
+    addChart,
+    removeChart
   };
 }

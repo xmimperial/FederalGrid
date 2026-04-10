@@ -38,10 +38,13 @@ import {
   Paintbrush,
   Lock,
   Unlock,
-  ShieldAlert,
-  ShieldEllipsis,
   Eye,
-  PenTool
+  PenTool,
+  BarChart3,
+  LineChart,
+  PieChart,
+  AreaChart as AreaChartIcon,
+  ScatterChart
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -55,7 +58,7 @@ import {
   DropdownMenuRadioItem,
 } from "@/components/ui/dropdown-menu";
 import { useRef } from "react";
-import { CellType, ValidationRule, ConditionalRule } from "@/lib/spreadsheet-engine";
+import { CellType, ValidationRule, ConditionalRule, ChartType } from "@/lib/spreadsheet-engine";
 import { Badge } from "@/components/ui/badge";
 
 interface ToolbarProps {
@@ -83,6 +86,7 @@ interface ToolbarProps {
   onAddValidation: (rule: ValidationRule) => void;
   onAddConditionalRule: (rule: ConditionalRule) => void;
   onToggleLock: () => void;
+  onAddChart: (type: ChartType, title: string) => void;
   userRole: 'editor' | 'viewer';
   onRoleChange: (role: 'editor' | 'viewer') => void;
   isCellLocked: boolean;
@@ -117,6 +121,7 @@ export function Toolbar({
   onAddValidation,
   onAddConditionalRule,
   onToggleLock,
+  onAddChart,
   userRole,
   onRoleChange,
   isCellLocked,
@@ -161,13 +166,11 @@ export function Toolbar({
       onAddValidation({ type: 'none' });
       return;
     }
-    
     let min, max;
     if (type === 'number') {
       min = prompt("Enter minimum value (optional):");
       max = prompt("Enter maximum value (optional):");
     }
-    
     onAddValidation({
       type,
       min: min ? parseFloat(min) : undefined,
@@ -180,7 +183,6 @@ export function Toolbar({
     const op = prompt("Enter operator (gt, lt, eq, contains):", "gt") as any;
     const val = prompt("Enter comparison value:", "100");
     const bgColor = prompt("Enter background color (hex):", "#fee2e2");
-    
     if (op && val) {
       onAddConditionalRule({
         operator: op,
@@ -355,6 +357,47 @@ export function Toolbar({
         <div className="h-4 w-[1px] bg-border mx-1" />
 
         <div className="flex items-center gap-0.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild disabled={isViewer}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" title="Charts">
+                <BarChart3 className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuLabel className="text-[10px] uppercase tracking-wider text-muted-foreground">Insert Chart</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => {
+                const title = prompt("Enter chart title:", "Data Visualization");
+                if (title) onAddChart('bar', title);
+              }}>
+                <BarChart3 className="h-4 w-4 mr-2" /> Bar Chart
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => {
+                const title = prompt("Enter chart title:", "Trend Analysis");
+                if (title) onAddChart('line', title);
+              }}>
+                <LineChart className="h-4 w-4 mr-2" /> Line Chart
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => {
+                const title = prompt("Enter chart title:", "Area Profile");
+                if (title) onAddChart('area', title);
+              }}>
+                <AreaChartIcon className="h-4 w-4 mr-2" /> Area Chart
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => {
+                const title = prompt("Enter chart title:", "Distribution");
+                if (title) onAddChart('pie', title);
+              }}>
+                <PieChart className="h-4 w-4 mr-2" /> Pie Chart
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => {
+                const title = prompt("Enter chart title:", "Correlation");
+                if (title) onAddChart('scatter', title);
+              }}>
+                <ScatterChart className="h-4 w-4 mr-2" /> Scatter Chart
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onAddNote} disabled={isViewer} title="Add Comment / Note">
             <MessageSquarePlus className="h-4 w-4" />
           </Button>
