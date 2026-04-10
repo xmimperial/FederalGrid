@@ -54,6 +54,8 @@ export type GridState = Record<string, CellData>;
 export type SheetData = {
   grid: GridState;
   charts?: ChartConfig[];
+  rowHeights?: Record<number, number>;
+  colWidths?: Record<number, number>;
 };
 export type WorkbookState = Record<string, SheetData>;
 
@@ -73,6 +75,9 @@ export const ERROR_MESSAGES = {
 };
 
 export const SUPPORTED_FUNCTIONS = ['SUM', 'AVG', 'MIN', 'MAX', 'COUNT', 'ROUND', 'IF'];
+
+export const DEFAULT_COL_WIDTH = 100;
+export const DEFAULT_ROW_HEIGHT = 28;
 
 export const getColumnLabel = (index: number): string => {
   let label = '';

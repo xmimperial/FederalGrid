@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useSpreadsheet } from '@/hooks/use-spreadsheet';
@@ -6,8 +5,8 @@ import { Toolbar } from '@/components/spreadsheet/Toolbar';
 import { FormulaBar } from '@/components/spreadsheet/FormulaBar';
 import { Cell } from '@/components/spreadsheet/Cell';
 import { ChartSection } from '@/components/spreadsheet/ChartSection';
-import { getColumnLabel, isCellInRange, WorkbookState } from '@/lib/spreadsheet-engine';
-import { useEffect, useMemo, useState, useRef } from 'react';
+import { getColumnLabel, isCellInRange, WorkbookState, DEFAULT_COL_WIDTH, DEFAULT_ROW_HEIGHT } from '@/lib/spreadsheet-engine';
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { Plus, X, LayoutGrid, Check, MessageSquarePlus, History, RotateCcw, Save } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -43,6 +42,8 @@ export default function FederalGridPage() {
     workbook,
     grid,
     charts,
+    rowHeights,
+    colWidths,
     activeSheetName,
     sheetNames,
     rows,
@@ -53,7 +54,6 @@ export default function FederalGridPage() {
     editingCell,
     activeEditValue,
     setActiveEditValue,
-    initialEditValue,
     documentName,
     filterQuery,
     userRole,
@@ -71,6 +71,8 @@ export default function FederalGridPage() {
     startEditing,
     commitEdit,
     updateCell,
+    updateRowHeight,
+    updateColWidth,
     insertRow,
     deleteRow,
     insertCol,
@@ -103,8 +105,9 @@ export default function FederalGridPage() {
   const [versions, setVersions] = useState<SavedVersion[]>([]);
   const [isVersionDialogOpen, setIsVersionDialogOpen] = useState(false);
   const autosaveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  
+  const [resizing, setResizing] = useState<{ type: 'row' | 'col'; index: number; startPos: number; startSize: number } | null>(null);
 
-  // Safely access grid with fallbacks
   const activeCellId = selectedCell ? `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}` : '';
   const activeCellData = activeCellId ? (grid?.[activeCellId] || { value: '', formula: '' }) : { value: '', formula: '' };
 
@@ -133,7 +136,7 @@ export default function FederalGridPage() {
     };
   }, [selectionRange, grid]);
 
-  const handleSave = (isAutosave = false) => {
+  const handleSave = useCallback((isAutosave = false) => {
     const timestamp = Date.now();
     const payload = { 
       documentName, 
@@ -156,7 +159,7 @@ export default function FederalGridPage() {
         description: "Federal Apex Document and history have been successfully synchronized.",
       });
     }
-  };
+  }, [documentName, workbook, history, future, versions, toast]);
 
   const handleRestoreVersion = (version: SavedVersion) => {
     if (confirm(`Restore to version from ${new Date(version.timestamp).toLocaleString()}? Unsaved changes will be lost.`)) {
@@ -173,7 +176,7 @@ export default function FederalGridPage() {
 
   const handleNew = () => {
     if (confirm("Create a new document? Any unsaved changes will be lost.")) {
-      setWorkbook({ "Sheet1": { grid: {}, charts: [] } });
+      setWorkbook({ "Sheet1": { grid: {}, charts: [], rowHeights: {}, colWidths: {} } });
       setActiveSheetName("Sheet1");
       setDocumentName("New Federal Document");
       setHistory([]);
@@ -183,7 +186,7 @@ export default function FederalGridPage() {
 
   const handleDelete = () => {
     if (confirm("Are you sure you want to delete this federal document?")) {
-      setWorkbook({ "Sheet1": { grid: {}, charts: [] } });
+      setWorkbook({ "Sheet1": { grid: {}, charts: [], rowHeights: {}, colWidths: {} } });
       setActiveSheetName("Sheet1");
       setDocumentName("Untitled Spreadsheet");
       setHistory([]);
@@ -205,6 +208,42 @@ export default function FederalGridPage() {
     window.print();
   };
 
+  const handleResizeStart = (e: React.MouseEvent, type: 'row' | 'col', index: number) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const startPos = type === 'row' ? e.clientY : e.clientX;
+    const startSize = type === 'row' ? (rowHeights[index] || DEFAULT_ROW_HEIGHT) : (colWidths[index] || DEFAULT_COL_WIDTH);
+    setResizing({ type, index, startPos, startSize });
+  };
+
+  useEffect(() => {
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!resizing) return;
+      const currentPos = resizing.type === 'row' ? e.clientY : e.clientX;
+      const diff = currentPos - resizing.startPos;
+      const newSize = Math.max(20, resizing.startSize + diff);
+      if (resizing.type === 'row') {
+        updateRowHeight(resizing.index, newSize);
+      } else {
+        updateColWidth(resizing.index, newSize);
+      }
+    };
+
+    const handleMouseUpGlobal = () => {
+      setResizing(null);
+    };
+
+    if (resizing) {
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseup', handleMouseUpGlobal);
+    }
+
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUpGlobal);
+    };
+  }, [resizing, updateRowHeight, updateColWidth]);
+
   // Debounced Autosave
   useEffect(() => {
     if (userRole === 'viewer') return;
@@ -218,7 +257,7 @@ export default function FederalGridPage() {
     return () => {
       if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
     };
-  }, [workbook, documentName]);
+  }, [workbook, documentName, userRole, handleSave]);
 
   useEffect(() => {
     const saved = localStorage.getItem('federal-grid-data-v2');
@@ -233,7 +272,7 @@ export default function FederalGridPage() {
           versions: savedVersions
         } = JSON.parse(saved);
         setDocumentName(savedName || "Untitled Federal Document");
-        setWorkbook(savedWorkbook || { "Sheet1": { grid: {}, charts: [] } });
+        setWorkbook(savedWorkbook || { "Sheet1": { grid: {}, charts: [], rowHeights: {}, colWidths: {} } });
         if (savedHistory) setHistory(savedHistory);
         if (savedFuture) setFuture(savedFuture);
         if (savedTime) setLastSaved(savedTime);
@@ -254,6 +293,12 @@ export default function FederalGridPage() {
       window.removeEventListener('mouseup', onMouseUp);
     };
   }, [handleKeyDown, handleMouseUp]);
+
+  // Calculate grid template strings
+  const colTemplate = useMemo(() => {
+    const widths = Array.from({ length: cols }).map((_, i) => `${colWidths[i] || DEFAULT_COL_WIDTH}px`);
+    return `40px ${widths.join(' ')}`;
+  }, [cols, colWidths]);
 
   return (
     <div className="flex flex-col h-screen bg-background overflow-hidden">
@@ -372,25 +417,38 @@ export default function FederalGridPage() {
         <div className="flex-1 min-h-[400px]">
           <div 
             className="spreadsheet-grid min-w-max"
-            style={{ '--cols': cols } as React.CSSProperties}
+            style={{ 
+              gridTemplateColumns: colTemplate,
+            } as React.CSSProperties}
           >
             {/* Header Row */}
             <div className="header-cell sticky top-0 left-0 z-30 bg-[#f1f3f4]"></div>
             
             {Array.from({ length: cols }).map((_, i) => (
-              <div key={`col-${i}`} className="header-cell sticky top-0 z-20 bg-[#f1f3f4]">
+              <div key={`col-${i}`} className="header-cell sticky top-0 z-20 bg-[#f1f3f4] relative">
                 {getColumnLabel(i)}
+                <div 
+                  className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 transition-colors z-30"
+                  onMouseDown={(e) => handleResizeStart(e, 'col', i)}
+                />
               </div>
             ))}
 
             {/* Data Rows */}
             {visibleRows.map((r) => (
               <div key={`row-container-${r}`} className="contents">
-                <div className={cn(
-                  "header-cell sticky left-0 bg-[#f1f3f4]",
-                  isRowFrozen && r === 0 ? "z-30 top-[28px]" : "z-20"
-                )}>
+                <div 
+                  className={cn(
+                    "header-cell sticky left-0 bg-[#f1f3f4] relative",
+                    isRowFrozen && r === 0 ? "z-30 top-[28px]" : "z-20"
+                  )}
+                  style={{ height: `${rowHeights[r] || DEFAULT_ROW_HEIGHT}px` }}
+                >
                   {r + 1}
+                  <div 
+                    className="absolute bottom-0 left-0 right-0 h-1 cursor-row-resize hover:bg-primary/50 transition-colors z-30"
+                    onMouseDown={(e) => handleResizeStart(e, 'row', r)}
+                  />
                 </div>
                 
                 {Array.from({ length: cols }).map((_, c) => {
@@ -403,7 +461,6 @@ export default function FederalGridPage() {
                   const isInRange = isCellInRange(r, c, selectionRange);
                   const isEditing = editingCell?.row === r && editingCell?.col === c;
                   
-                  // Freeze logic
                   const isFrozenRow = isRowFrozen && r === 0;
                   const isFrozenCol = isColFrozen && c === 0;
 
@@ -413,6 +470,7 @@ export default function FederalGridPage() {
                       style={{
                         gridRow: data.rowSpan ? `span ${data.rowSpan}` : undefined,
                         gridColumn: data.colSpan ? `span ${data.colSpan}` : undefined,
+                        height: `${rowHeights[r] || DEFAULT_ROW_HEIGHT}px`
                       }}
                       className={cn(
                         "contents",

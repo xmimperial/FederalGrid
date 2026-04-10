@@ -64,7 +64,6 @@
 
 .spreadsheet-grid {
   display: grid;
-  grid-template-columns: 40px repeat(var(--cols), minmax(100px, 1fr));
   user-select: none;
 }
 
@@ -80,7 +79,7 @@
 
 .grid-cell {
   @apply border-r border-b bg-white relative outline-none;
-  min-height: 28px;
+  height: 100%;
 }
 
 @media print {
@@ -106,7 +105,6 @@
   }
 
   .spreadsheet-grid {
-    grid-template-columns: 30px repeat(var(--cols), 1fr) !important;
     width: 100% !important;
     border: 1px solid #ccc;
   }
