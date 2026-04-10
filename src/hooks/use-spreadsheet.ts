@@ -41,6 +41,7 @@ export function useSpreadsheet() {
   const [selectedCell, setSelectedCell] = useState<CellPosition | null>(null);
   const [selectionRange, setSelectionRange] = useState<SelectionRange | null>(null);
   const [editingCell, setEditingCell] = useState<CellPosition | null>(null);
+  const [activeEditValue, setActiveEditValue] = useState<string>('');
   const [initialEditValue, setInitialEditValue] = useState<string | null>(null);
   const [documentName, setDocumentName] = useState("Untitled Federal Document");
   const [isSelecting, setIsSelecting] = useState(false);
@@ -166,6 +167,36 @@ export function useSpreadsheet() {
       return reEvaluateWorkbook(nextWorkbook);
     });
   }, [activeSheetName, grid, userRole, reEvaluateWorkbook]);
+
+  const commitEdit = useCallback(() => {
+    if (!editingCell) return;
+    updateCell(editingCell.row, editingCell.col, { value: activeEditValue });
+    setEditingCell(null);
+    setActiveEditValue('');
+    setInitialEditValue(null);
+  }, [editingCell, activeEditValue, updateCell]);
+
+  const startEditing = useCallback((pos: CellPosition | null, initialVal?: string | null) => {
+    if (userRole === 'viewer') return;
+    
+    // Commit existing edit if any
+    if (editingCell) commitEdit();
+
+    setEditingCell(pos);
+    if (pos) {
+      const cellId = `${getColumnLabel(pos.col)}${pos.row + 1}`;
+      const cell = grid[cellId];
+      if (cell?.locked) {
+        setEditingCell(null);
+        return;
+      }
+      setActiveEditValue(initialVal !== undefined && initialVal !== null ? initialVal : (cell?.formula || cell?.value || ''));
+      setInitialEditValue(initialVal ?? null);
+    } else {
+      setActiveEditValue('');
+      setInitialEditValue(null);
+    }
+  }, [editingCell, commitEdit, grid, userRole]);
 
   const copy = useCallback(() => {
     if (!selectionRange) return;
@@ -490,24 +521,24 @@ export function useSpreadsheet() {
   const handleCellMouseDown = useCallback((row: number, col: number, shiftKey: boolean) => {
     const pos = { row, col };
     setIsSelecting(true);
+    
+    // Commit existing edit on click elsewhere
+    if (editingCell && (editingCell.row !== row || editingCell.col !== col)) {
+      commitEdit();
+    }
+
     if (shiftKey && selectedCell) {
       setSelectionRange({ start: selectedCell, end: pos });
-      setEditingCell(null);
     } else {
       setSelectedCell(pos);
       setSelectionRange({ start: pos, end: pos });
-      setEditingCell(null);
-      setInitialEditValue(null);
     }
-  }, [selectedCell]);
+  }, [selectedCell, editingCell, commitEdit]);
 
   const handleCellMouseEnter = useCallback((row: number, col: number) => {
     if (isSelecting && selectedCell) {
       const pos = { row, col };
       setSelectionRange({ start: selectedCell, end: pos });
-      if (selectedCell.row !== row || selectedCell.col !== col) {
-        setEditingCell(null);
-      }
     }
   }, [isSelecting, selectedCell]);
 
@@ -576,37 +607,28 @@ export function useSpreadsheet() {
     const cellId = `${getColumnLabel(col)}${row + 1}`;
     const cell = grid[cellId];
 
+    // Navigation and Commitment Logic
+    const isNavigationKey = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter'].includes(e.key);
+
     if (editingCell) {
-      if (e.key === 'Tab') {
+      if (isNavigationKey) {
         e.preventDefault();
-        const nextCol = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
-        const nextPos = { row, col: nextCol };
+        commitEdit();
+        // After committing, the switch below will handle movement
+      } else if (e.key === 'Escape') {
         setEditingCell(null);
-        setSelectedCell(nextPos);
-        setSelectionRange({ start: nextPos, end: nextPos });
+        setActiveEditValue('');
+        return;
+      } else {
+        // Let cell editor handle standard typing
         return;
       }
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        setEditingCell(null);
-        const nextRow = Math.min(rows - 1, row + 1);
-        const nextPos = { row: nextRow, col };
-        setSelectedCell(nextPos);
-        setSelectionRange({ start: nextPos, end: nextPos });
-        return;
-      }
-      if (e.key === 'Escape') {
-        setEditingCell(null);
-        return;
-      }
-      return;
     }
 
     const moveSelection = (nextRow: number, nextCol: number, shift: boolean) => {
       const nextPos = { row: nextRow, col: nextCol };
       if (shift) {
         setSelectionRange(prev => prev ? { ...prev, end: nextPos } : { start: selectedCell, end: nextPos });
-        setEditingCell(null);
       } else {
         setSelectedCell(nextPos);
         setSelectionRange({ start: nextPos, end: nextPos });
@@ -665,16 +687,18 @@ export function useSpreadsheet() {
       case 'Enter': 
         if (userRole === 'editor' && !cell?.locked) {
           e.preventDefault(); 
-          setInitialEditValue(null);
-          setEditingCell(selectedCell); 
+          if (!editingCell) {
+            startEditing(selectedCell);
+          } else {
+            const nextRow = Math.min(rows - 1, row + 1);
+            moveSelection(nextRow, col, false);
+          }
         }
         break;
       case 'Tab': 
         e.preventDefault();
         const nextColTab = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
-        const nextPosTab = { row, col: nextColTab };
-        setSelectedCell(nextPosTab);
-        setSelectionRange({ start: nextPosTab, end: nextPosTab });
+        moveSelection(row, nextColTab, false);
         break;
       case 'Backspace':
       case 'Delete':
@@ -708,19 +732,17 @@ export function useSpreadsheet() {
       case 'F2':
         if (userRole === 'editor' && !cell?.locked) {
           e.preventDefault();
-          setInitialEditValue(null);
-          setEditingCell(selectedCell);
+          startEditing(selectedCell);
         }
         break;
       default:
         // Handle printable characters to start editing
         if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && userRole === 'editor' && !cell?.locked) {
-          setInitialEditValue(e.key);
-          setEditingCell(selectedCell);
+          startEditing(selectedCell, e.key);
         }
         break;
     }
-  }, [selectedCell, editingCell, selectionRange, rows, cols, grid, userRole, copy, paste, undo, redo, insertRow, deleteRow, updateCell, workbook, pushToHistory, activeSheetName, reEvaluateWorkbook]);
+  }, [selectedCell, editingCell, selectionRange, rows, cols, grid, userRole, copy, paste, undo, redo, insertRow, deleteRow, updateCell, workbook, pushToHistory, activeSheetName, reEvaluateWorkbook, commitEdit, startEditing]);
 
   return {
     workbook,
@@ -734,6 +756,8 @@ export function useSpreadsheet() {
     selectedCell,
     selectionRange,
     editingCell,
+    activeEditValue,
+    setActiveEditValue,
     initialEditValue,
     documentName,
     filterQuery,
@@ -749,7 +773,8 @@ export function useSpreadsheet() {
     addSheet,
     removeSheet,
     renameSheet,
-    setEditingCell,
+    startEditing,
+    commitEdit,
     updateCell,
     insertRow,
     deleteRow,

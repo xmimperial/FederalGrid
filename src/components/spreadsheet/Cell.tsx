@@ -25,7 +25,8 @@ interface CellProps {
   isSelected: boolean;
   isInRange: boolean;
   isEditing: boolean;
-  initialValue?: string | null;
+  activeEditValue: string;
+  onEditChange: (value: string) => void;
   onMouseDown: (shiftKey: boolean) => void;
   onMouseEnter: () => void;
   onEdit: () => void;
@@ -39,7 +40,8 @@ export function Cell({
   isSelected,
   isInRange,
   isEditing,
-  initialValue,
+  activeEditValue,
+  onEditChange,
   onMouseDown,
   onMouseEnter,
   onEdit,
@@ -48,46 +50,37 @@ export function Cell({
   isReadOnly = false
 }: CellProps) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [inputValue, setInputValue] = useState(data.formula || data.value);
   const [suggestionIndex, setSuggestionIndex] = useState(0);
   const effectivelyLocked = data.locked || isReadOnly;
 
   useEffect(() => {
-    if (isEditing) {
-      // If an initial value was provided (from direct typing), use it.
-      // Otherwise use the existing formula or value.
-      setInputValue(initialValue !== null && initialValue !== undefined ? initialValue : (data.formula || data.value));
-    }
-  }, [isEditing, initialValue, data.formula, data.value]);
-
-  useEffect(() => {
     if (isEditing && inputRef.current && data.type !== 'checkbox' && data.type !== 'dropdown') {
       inputRef.current.focus();
-      if (initialValue === null || initialValue === undefined) {
-        inputRef.current.select();
-      }
+      // If the cell was just activated (no specific character typed), select text.
+      // If the user started typing directly, the character is already in activeEditValue.
+      // We don't want to select if the user started typing because that would overwrite the first character.
     }
-  }, [isEditing, data.type, initialValue]);
+  }, [isEditing, data.type]);
 
   const filteredFunctions = useMemo(() => {
-    if (!inputValue.startsWith('=')) return [];
-    const searchPart = inputValue.split(/[+\-*/(,]/).pop()?.toUpperCase() || '';
+    if (!activeEditValue.startsWith('=')) return [];
+    const searchPart = activeEditValue.split(/[+\-*/(,]/).pop()?.toUpperCase() || '';
     if (!searchPart) return [];
     return SUPPORTED_FUNCTIONS.filter(f => f.startsWith(searchPart) && f !== searchPart);
-  }, [inputValue]);
+  }, [activeEditValue]);
 
   const handleSelectSuggestion = (func: string) => {
     const lastOpIdx = Math.max(
-      inputValue.lastIndexOf('+'),
-      inputValue.lastIndexOf('-'),
-      inputValue.lastIndexOf('*'),
-      inputValue.lastIndexOf('/'),
-      inputValue.lastIndexOf('('),
-      inputValue.lastIndexOf(','),
-      inputValue.lastIndexOf('=')
+      activeEditValue.lastIndexOf('+'),
+      activeEditValue.lastIndexOf('-'),
+      activeEditValue.lastIndexOf('*'),
+      activeEditValue.lastIndexOf('/'),
+      activeEditValue.lastIndexOf('('),
+      activeEditValue.lastIndexOf(','),
+      activeEditValue.lastIndexOf('=')
     );
-    const newVal = inputValue.substring(0, lastOpIdx + 1) + func + '(';
-    setInputValue(newVal);
+    const newVal = activeEditValue.substring(0, lastOpIdx + 1) + func + '(';
+    onEditChange(newVal);
     setSuggestionIndex(0);
     if (inputRef.current) {
       inputRef.current.focus();
@@ -113,13 +106,7 @@ export function Cell({
       }
     }
 
-    if (e.key === 'Enter' || e.key === 'Tab') {
-      onUpdate(inputValue);
-      onBlur();
-    }
-    if (e.key === 'Escape') {
-      onBlur();
-    }
+    // Navigation and commit keys are handled globally in use-spreadsheet to support "move on commit"
   };
 
   const displayValue = useMemo(() => formatDisplayValue(data), [data]);
@@ -182,15 +169,8 @@ export function Cell({
             data.align === 'center' && "text-center",
             data.align === 'right' && "text-right",
           )}
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onBlur={() => {
-            // Delay blur to allow suggestion click or parent event processing
-            setTimeout(() => {
-              onUpdate(inputValue);
-              onBlur();
-            }, 150);
-          }}
+          value={activeEditValue}
+          onChange={(e) => onEditChange(e.target.value)}
           onKeyDown={handleKeyDown}
         />
         {filteredFunctions.length > 0 && (

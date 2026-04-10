@@ -51,6 +51,8 @@ export default function FederalGridPage() {
     selectedCell,
     selectionRange,
     editingCell,
+    activeEditValue,
+    setActiveEditValue,
     initialEditValue,
     documentName,
     filterQuery,
@@ -66,7 +68,8 @@ export default function FederalGridPage() {
     addSheet,
     removeSheet,
     renameSheet,
-    setEditingCell,
+    startEditing,
+    commitEdit,
     updateCell,
     insertRow,
     deleteRow,
@@ -359,11 +362,9 @@ export default function FederalGridPage() {
       
       <FormulaBar 
         activeCellLabel={activeCellId}
-        formula={activeCellData.formula || activeCellData.value}
+        formula={activeEditValue}
         onChange={(val) => {
-          if (selectedCell) {
-            updateCell(selectedCell.row, selectedCell.col, { value: val });
-          }
+          setActiveEditValue(val);
         }}
       />
 
@@ -425,12 +426,13 @@ export default function FederalGridPage() {
                         isSelected={isSelected}
                         isInRange={isInRange}
                         isEditing={isEditing}
-                        initialValue={isEditing ? initialEditValue : null}
+                        activeEditValue={activeEditValue}
+                        onEditChange={setActiveEditValue}
                         onMouseDown={(shift) => handleCellMouseDown(r, c, shift)}
                         onMouseEnter={() => handleCellMouseEnter(r, c)}
-                        onEdit={() => setEditingCell({ row: r, col: c })}
+                        onEdit={() => startEditing({ row: r, col: c })}
                         onUpdate={(val) => updateCell(r, c, { value: val })}
-                        onBlur={() => setEditingCell(null)}
+                        onBlur={commitEdit}
                         isReadOnly={userRole === 'viewer'}
                       />
                     </div>
