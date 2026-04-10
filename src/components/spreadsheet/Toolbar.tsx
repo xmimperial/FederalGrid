@@ -1,4 +1,3 @@
-
 "use client"
 
 import { Button } from "@/components/ui/button";
@@ -49,7 +48,8 @@ import {
   Printer,
   HelpCircle,
   Command,
-  FunctionSquare
+  FunctionSquare,
+  WrapText
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -82,6 +82,7 @@ interface ToolbarProps {
   onNew: () => void;
   onFormatBold: () => void;
   onFormatItalic: () => void;
+  onFormatWrap: () => void;
   onFormatAlign: (align: 'left' | 'center' | 'right') => void;
   onFormatType: (type: 'number' | 'currency' | 'percent' | 'text') => void;
   onCellTypeChange: (type: CellType, options?: string[]) => void;
@@ -118,6 +119,7 @@ export function Toolbar({
   onNew,
   onFormatBold,
   onFormatItalic,
+  onFormatWrap,
   onFormatAlign,
   onFormatType,
   onCellTypeChange,
@@ -217,7 +219,7 @@ export function Toolbar({
           </div>
           <span className="font-bold text-lg text-primary tracking-tight">FederalApexDocument</span>
         </div>
-        <div className="h-6 w-[1px] bg-border" />
+        <div className="h-6 w-[1px] bg-border mx-2" />
         <Input 
           value={sheetName}
           onChange={(e) => onSheetNameChange(e.target.value)}
@@ -322,6 +324,7 @@ export function Toolbar({
                       <li><strong>Conditional Formatting:</strong> Set rules to highlight data automatically based on values.</li>
                       <li><strong>Data Validation:</strong> Restrict input to numbers, text, or dates to prevent errors.</li>
                       <li><strong>Cell Locking:</strong> Protect critical formulas or data from accidental edits.</li>
+                      <li><strong>Wrap Text:</strong> Allow cell content to flow onto multiple lines.</li>
                       <li><strong>Autosave:</strong> Your work is automatically saved and versions are tracked in history.</li>
                     </ul>
                   </section>
@@ -420,6 +423,9 @@ export function Toolbar({
           </Button>
           <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onFormatItalic} disabled={isViewer} title="Italic (Ctrl+I)">
             <Italic className="h-4 w-4" />
+          </Button>
+          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onFormatWrap} disabled={isViewer} title="Wrap Text">
+            <WrapText className="h-4 w-4" />
           </Button>
         </div>
 

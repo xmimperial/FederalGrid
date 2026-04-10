@@ -36,6 +36,7 @@ export type CellData = {
   options?: string[]; // For dropdown types
   bold?: boolean;
   italic?: boolean;
+  wrapText?: boolean;
   color?: string;
   backgroundColor?: string;
   align?: 'left' | 'center' | 'right';

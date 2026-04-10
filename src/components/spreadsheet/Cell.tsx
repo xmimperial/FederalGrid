@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useRef, useEffect, useMemo, useState } from 'react';
@@ -56,9 +55,6 @@ export function Cell({
   useEffect(() => {
     if (isEditing && inputRef.current && data.type !== 'checkbox' && data.type !== 'dropdown') {
       inputRef.current.focus();
-      // If the cell was just activated (no specific character typed), select text.
-      // If the user started typing directly, the character is already in activeEditValue.
-      // We don't want to select if the user started typing because that would overwrite the first character.
     }
   }, [isEditing, data.type]);
 
@@ -105,8 +101,6 @@ export function Cell({
         return;
       }
     }
-
-    // Navigation and commit keys are handled globally in use-spreadsheet to support "move on commit"
   };
 
   const displayValue = useMemo(() => formatDisplayValue(data), [data]);
@@ -200,7 +194,7 @@ export function Cell({
         <TooltipTrigger asChild>
           <div 
             className={cn(
-              "grid-cell flex items-center px-1 text-sm overflow-hidden whitespace-nowrap cursor-cell transition-all duration-75",
+              "grid-cell flex items-center px-1 text-sm overflow-hidden cursor-cell transition-all duration-75",
               isInRange && "bg-primary/5",
               isSelected && "cell-selected ring-2 ring-primary ring-inset z-20 shadow-sm",
               data.italic && "italic",
@@ -208,7 +202,8 @@ export function Cell({
               data.align === 'right' && "justify-end text-right",
               data.align === 'left' && "justify-start text-left",
               !isValid && "border-2 border-destructive/50 ring-2 ring-destructive/20",
-              data.locked && "bg-slate-50/50"
+              data.locked && "bg-slate-50/50",
+              data.wrapText ? "whitespace-normal break-words py-1" : "whitespace-nowrap truncate"
             )}
             style={cellStyle}
             onMouseDown={(e) => onMouseDown(e.shiftKey)}
@@ -237,7 +232,7 @@ export function Cell({
             {isEditing && !effectivelyLocked ? (
               renderEditor()
             ) : (
-              <span className="truncate w-full select-none">
+              <span className={cn("w-full select-none", !data.wrapText && "truncate")}>
                 {data.type === 'checkbox' ? (
                   <Checkbox 
                     checked={data.value === 'true'} 

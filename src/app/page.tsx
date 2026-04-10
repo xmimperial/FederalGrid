@@ -398,6 +398,7 @@ export default function FederalGridPage() {
           canRedo={canRedo}
           onFormatBold={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { bold: !activeCellData.bold })}
           onFormatItalic={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { italic: !activeCellData.italic })}
+          onFormatWrap={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { wrapText: !activeCellData.wrapText })}
           onFormatAlign={(align) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { align })}
           onFormatType={(format) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { format })}
           onCellTypeChange={(type, options) => selectedCell && updateCell(selectedCell.row, selectedCell.col, { type, options })}
