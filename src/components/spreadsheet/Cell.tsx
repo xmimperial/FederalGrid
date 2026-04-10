@@ -1,8 +1,8 @@
 "use client"
 
-import { useRef, useEffect, useMemo } from 'react';
+import { useRef, useEffect, useMemo, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { CellData, formatDisplayValue, getConditionalStyle, validateValue } from '@/lib/spreadsheet-engine';
+import { CellData, formatDisplayValue, getConditionalStyle, validateValue, SUPPORTED_FUNCTIONS } from '@/lib/spreadsheet-engine';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select,
@@ -45,7 +45,15 @@ export function Cell({
   isReadOnly = false
 }: CellProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [inputValue, setInputValue] = useState(data.formula || data.value);
+  const [suggestionIndex, setSuggestionIndex] = useState(0);
   const effectivelyLocked = data.locked || isReadOnly;
+
+  useEffect(() => {
+    if (isEditing) {
+      setInputValue(data.formula || data.value);
+    }
+  }, [isEditing, data.formula, data.value]);
 
   useEffect(() => {
     if (isEditing && inputRef.current && data.type !== 'checkbox' && data.type !== 'dropdown') {
@@ -54,8 +62,56 @@ export function Cell({
     }
   }, [isEditing, data.type]);
 
+  const filteredFunctions = useMemo(() => {
+    if (!inputValue.startsWith('=')) return [];
+    const searchPart = inputValue.split(/[+\-*/(,]/).pop()?.toUpperCase() || '';
+    if (!searchPart) return [];
+    return SUPPORTED_FUNCTIONS.filter(f => f.startsWith(searchPart) && f !== searchPart);
+  }, [inputValue]);
+
+  const handleSelectSuggestion = (func: string) => {
+    const parts = inputValue.split(/[+\-*/(,]/);
+    parts.pop();
+    const prefix = inputValue.substring(0, inputValue.length - parts[parts.length - 1]?.length || 0);
+    // Rough estimation of prefix logic for replacement
+    const lastOpIdx = Math.max(
+      inputValue.lastIndexOf('+'),
+      inputValue.lastIndexOf('-'),
+      inputValue.lastIndexOf('*'),
+      inputValue.lastIndexOf('/'),
+      inputValue.lastIndexOf('('),
+      inputValue.lastIndexOf(','),
+      inputValue.lastIndexOf('=')
+    );
+    const newVal = inputValue.substring(0, lastOpIdx + 1) + func + '(';
+    setInputValue(newVal);
+    setSuggestionIndex(0);
+    if (inputRef.current) {
+      inputRef.current.focus();
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (filteredFunctions.length > 0) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setSuggestionIndex(prev => (prev + 1) % filteredFunctions.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setSuggestionIndex(prev => (prev - 1 + filteredFunctions.length) % filteredFunctions.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        e.preventDefault();
+        handleSelectSuggestion(filteredFunctions[suggestionIndex]);
+        return;
+      }
+    }
+
     if (e.key === 'Enter' || e.key === 'Tab') {
+      onUpdate(inputValue);
       onBlur();
     }
     if (e.key === 'Escape') {
@@ -114,21 +170,44 @@ export function Cell({
     }
 
     return (
-      <input 
-        ref={inputRef}
-        type={data.type === 'number' ? 'number' : data.type === 'date' ? 'date' : 'text'}
-        className={cn(
-          "absolute inset-0 w-full h-full border-none outline-none px-1 font-normal z-30 bg-white",
-          data.align === 'center' && "text-center",
-          data.align === 'right' && "text-right",
+      <div className="absolute inset-0 z-30 bg-white">
+        <input 
+          ref={inputRef}
+          type={data.type === 'number' ? 'number' : data.type === 'date' ? 'date' : 'text'}
+          className={cn(
+            "w-full h-full border-none outline-none px-1 font-normal",
+            data.align === 'center' && "text-center",
+            data.align === 'right' && "text-right",
+          )}
+          value={inputValue}
+          onChange={(e) => setInputValue(e.target.value)}
+          onBlur={() => {
+            // Delay blur to allow suggestion click
+            setTimeout(() => {
+              onUpdate(inputValue);
+              onBlur();
+            }, 150);
+          }}
+          onKeyDown={handleKeyDown}
+        />
+        {filteredFunctions.length > 0 && (
+          <div className="absolute top-full left-0 min-w-[120px] bg-white border shadow-lg rounded-md z-50 py-1">
+            {filteredFunctions.map((func, idx) => (
+              <div
+                key={func}
+                className={cn(
+                  "px-3 py-1.5 text-xs cursor-pointer flex items-center justify-between",
+                  idx === suggestionIndex ? "bg-primary text-primary-foreground" : "hover:bg-muted"
+                )}
+                onClick={() => handleSelectSuggestion(func)}
+              >
+                <span className="font-mono font-bold">{func}</span>
+                <span className="text-[10px] opacity-70 ml-2">Function</span>
+              </div>
+            ))}
+          </div>
         )}
-        defaultValue={data.formula || data.value}
-        onBlur={(e) => {
-          onUpdate(e.target.value);
-          onBlur();
-        }}
-        onKeyDown={handleKeyDown}
-      />
+      </div>
     );
   };
 

@@ -58,6 +58,8 @@ export const ERROR_MESSAGES = {
   ERROR: '#ERROR!',
 };
 
+export const SUPPORTED_FUNCTIONS = ['SUM', 'AVG', 'MIN', 'MAX', 'COUNT', 'ROUND', 'IF'];
+
 export const getColumnLabel = (index: number): string => {
   let label = '';
   while (index >= 0) {
