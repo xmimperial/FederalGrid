@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useSpreadsheet } from '@/hooks/use-spreadsheet';
@@ -9,7 +8,7 @@ import { ChartSection } from '@/components/spreadsheet/ChartSection';
 import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, X, LayoutGrid, Check, MessageSquarePlus } from 'lucide-react';
+import { Plus, X, LayoutGrid, Check, MessageSquarePlus, Printer } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Menubar,
@@ -152,6 +151,10 @@ export default function FederalGridPage() {
     }
   };
 
+  const handlePrint = () => {
+    window.print();
+  };
+
   useEffect(() => {
     const saved = localStorage.getItem('federal-grid-data-v2');
     if (saved) {
@@ -180,13 +183,15 @@ export default function FederalGridPage() {
 
   return (
     <div className="flex flex-col h-screen bg-background overflow-hidden">
-      <div className="flex flex-col bg-white">
+      <div className="flex flex-col bg-white no-print">
         <Menubar className="border-none rounded-none h-9 px-2">
           <MenubarMenu>
             <MenubarTrigger className="text-xs h-7">File</MenubarTrigger>
             <MenubarContent>
               <MenubarItem onClick={handleNew} disabled={userRole === 'viewer'}>New <MenubarShortcut>⌘N</MenubarShortcut></MenubarItem>
               <MenubarItem onClick={handleSave} disabled={userRole === 'viewer'}>Save <MenubarShortcut>⌘S</MenubarShortcut></MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem onClick={handlePrint}>Print <MenubarShortcut>⌘P</MenubarShortcut></MenubarItem>
               <MenubarSeparator />
               <MenubarItem onClick={exportCSV}>Export CSV</MenubarItem>
               <MenubarSeparator />
@@ -247,6 +252,7 @@ export default function FederalGridPage() {
           }}
           onToggleLock={() => selectedCell && updateCell(selectedCell.row, selectedCell.col, { locked: !activeCellData.locked })}
           onAddChart={addChart}
+          onPrint={handlePrint}
           userRole={userRole}
           onRoleChange={setUserRole}
           isCellLocked={activeCellData.locked || false}
@@ -363,7 +369,7 @@ export default function FederalGridPage() {
         <ChartSection charts={charts} onRemove={removeChart} />
       </div>
 
-      <div className="bg-white border-t h-10 flex items-center px-2 gap-1 overflow-x-auto select-none">
+      <div className="bg-white border-t h-10 flex items-center px-2 gap-1 overflow-x-auto select-none no-print">
         <div className="flex items-center gap-1 border-r pr-2 mr-2">
           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={addSheet} disabled={userRole === 'viewer'}>
             <Plus className="h-4 w-4" />
@@ -413,7 +419,7 @@ export default function FederalGridPage() {
         ))}
       </div>
 
-      <div className="bg-muted px-4 py-1 text-[10px] text-muted-foreground flex items-center justify-between border-t select-none">
+      <div className="bg-muted px-4 py-1 text-[10px] text-muted-foreground flex items-center justify-between border-t select-none no-print">
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1.5">
             <div className={`h-2 w-2 rounded-full ${userRole === 'editor' ? 'bg-green-500' : 'bg-amber-500'} animate-pulse`} />

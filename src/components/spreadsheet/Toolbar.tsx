@@ -44,7 +44,8 @@ import {
   LineChart,
   PieChart,
   AreaChart as AreaChartIcon,
-  ScatterChart
+  ScatterChart,
+  Printer
 } from "lucide-react";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -87,6 +88,7 @@ interface ToolbarProps {
   onAddConditionalRule: (rule: ConditionalRule) => void;
   onToggleLock: () => void;
   onAddChart: (type: ChartType, title: string) => void;
+  onPrint: () => void;
   userRole: 'editor' | 'viewer';
   onRoleChange: (role: 'editor' | 'viewer') => void;
   isCellLocked: boolean;
@@ -122,6 +124,7 @@ export function Toolbar({
   onAddConditionalRule,
   onToggleLock,
   onAddChart,
+  onPrint,
   userRole,
   onRoleChange,
   isCellLocked,
@@ -193,7 +196,7 @@ export function Toolbar({
   };
 
   return (
-    <div className="flex flex-col gap-1 border-b bg-white shadow-sm">
+    <div className="flex flex-col gap-1 border-b bg-white shadow-sm no-print">
       <div className="flex items-center gap-4 px-4 py-2">
         <div className="flex items-center gap-2">
           <div className="bg-primary p-1.5 rounded-md">
@@ -238,6 +241,9 @@ export function Toolbar({
             accept=".csv" 
             className="hidden" 
           />
+          <Button variant="ghost" size="sm" onClick={onPrint} title="Print Document">
+            <Printer className="h-4 w-4 mr-1 text-primary" /> Print
+          </Button>
           {!isViewer && (
             <>
               <Button variant="ghost" size="sm" onClick={() => fileInputRef.current?.click()} title="Import CSV">
