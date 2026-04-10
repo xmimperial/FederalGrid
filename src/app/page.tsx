@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useSpreadsheet } from '@/hooks/use-spreadsheet';
@@ -79,8 +80,9 @@ export default function FederalGridPage() {
   const { toast } = useToast();
   const [renamingSheet, setRenamingSheet] = useState<string | null>(null);
 
+  // Safely access grid with fallbacks
   const activeCellId = selectedCell ? `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}` : '';
-  const activeCellData = activeCellId ? (grid[activeCellId] || { value: '', formula: '' }) : { value: '', formula: '' };
+  const activeCellData = activeCellId ? (grid?.[activeCellId] || { value: '', formula: '' }) : { value: '', formula: '' };
 
   const stats = useMemo(() => {
     if (!selectionRange) return { sum: 0, avg: 0, count: 0 };
@@ -93,7 +95,7 @@ export default function FederalGridPage() {
     for (let r = minRow; r <= maxRow; r++) {
       for (let c = minCol; c <= maxCol; c++) {
         const id = `${getColumnLabel(c)}${r + 1}`;
-        const val = parseFloat(grid[id]?.value || '');
+        const val = parseFloat(grid?.[id]?.value || '');
         if (!isNaN(val)) {
           sum += val;
           count++;
@@ -155,8 +157,8 @@ export default function FederalGridPage() {
     if (saved) {
       try {
         const { documentName: savedName, workbook: savedWorkbook, history: savedHistory, future: savedFuture } = JSON.parse(saved);
-        setDocumentName(savedName);
-        setWorkbook(savedWorkbook);
+        setDocumentName(savedName || "Untitled Federal Document");
+        setWorkbook(savedWorkbook || { "Sheet1": { grid: {}, charts: [] } });
         if (savedHistory) setHistory(savedHistory);
         if (savedFuture) setFuture(savedFuture);
       } catch (e) {
@@ -311,7 +313,8 @@ export default function FederalGridPage() {
                 
                 {Array.from({ length: cols }).map((_, c) => {
                   const id = `${getColumnLabel(c)}${r + 1}`;
-                  const data = grid[id] || { value: '', formula: '' };
+                  // Use optional chaining for safe access to grid
+                  const data = grid?.[id] || { value: '', formula: '' };
                   
                   if (data.mergedInto) return null;
 

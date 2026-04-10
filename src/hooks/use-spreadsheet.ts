@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useState, useCallback, useMemo } from 'react';
@@ -46,9 +47,17 @@ export function useSpreadsheet() {
   const [isRowFrozen, setIsRowFrozen] = useState(false);
   const [isColFrozen, setIsColFrozen] = useState(false);
 
-  const activeSheetData = useMemo(() => workbook[activeSheetName] || { grid: {}, charts: [] }, [workbook, activeSheetName]);
+  // Ensure activeSheetData always returns an object with valid grid and charts properties
+  const activeSheetData = useMemo(() => {
+    const sheet = workbook[activeSheetName];
+    return {
+      grid: sheet?.grid || {},
+      charts: sheet?.charts || []
+    };
+  }, [workbook, activeSheetName]);
+
   const grid = activeSheetData.grid;
-  const charts = activeSheetData.charts || [];
+  const charts = activeSheetData.charts;
 
   const visibleRows = useMemo(() => {
     if (!filterQuery) return Array.from({ length: rows }, (_, i) => i);
@@ -90,7 +99,7 @@ export function useSpreadsheet() {
     const finalWorkbook: WorkbookState = {};
     Object.keys(nextWorkbook).forEach(sheetName => {
       const sheet = nextWorkbook[sheetName];
-      const sheetGrid = sheet.grid;
+      const sheetGrid = sheet.grid || {};
       const reEvaluatedGrid: GridState = {};
       
       Object.keys(sheetGrid).forEach(key => {
@@ -126,7 +135,7 @@ export function useSpreadsheet() {
     setWorkbook((prevWorkbook) => {
       pushToHistory(prevWorkbook);
       const sheet = prevWorkbook[activeSheetName] || { grid: {}, charts: [] };
-      const current = sheet.grid[cellId] || { value: '', formula: '' };
+      const current = sheet.grid?.[cellId] || { value: '', formula: '' };
       const updated = { ...current, ...data };
       
       if (data.formula !== undefined) {
@@ -165,13 +174,13 @@ export function useSpreadsheet() {
 
     setWorkbook(prev => {
       pushToHistory(prev);
-      const sheet = prev[activeSheetName];
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
       const newChart: ChartConfig = {
         id: Math.random().toString(36).substr(2, 9),
         type,
         title,
         range,
-        data: computeChartData(sheet.grid, range)
+        data: computeChartData(sheet.grid || {}, range)
       };
       
       const nextWorkbook = {
@@ -189,7 +198,7 @@ export function useSpreadsheet() {
     if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
-      const sheet = prev[activeSheetName];
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
       return {
         ...prev,
         [activeSheetName]: {
@@ -204,8 +213,8 @@ export function useSpreadsheet() {
     if (userRole === 'viewer') return;
     setWorkbook(prev => {
       pushToHistory(prev);
-      const sheet = prev[activeSheetName];
-      const sortedGrid = sortGridData(sheet.grid, rows, cols, colIdx, direction);
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
+      const sortedGrid = sortGridData(sheet.grid || {}, rows, cols, colIdx, direction);
       const nextWorkbook = { ...prev, [activeSheetName]: { ...sheet, grid: sortedGrid } };
       return reEvaluateWorkbook(nextWorkbook);
     });
@@ -216,10 +225,10 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
-      const sheet = prev[activeSheetName];
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
       const nextGrid: GridState = {};
 
-      Object.entries(sheet.grid).forEach(([key, cell]) => {
+      Object.entries(sheet.grid || {}).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         const colLabel = match[1];
@@ -243,10 +252,10 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
-      const sheet = prev[activeSheetName];
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
       const nextGrid: GridState = {};
 
-      Object.entries(sheet.grid).forEach(([key, cell]) => {
+      Object.entries(sheet.grid || {}).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         const colLabel = match[1];
@@ -271,10 +280,10 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
-      const sheet = prev[activeSheetName];
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
       const nextGrid: GridState = {};
 
-      Object.entries(sheet.grid).forEach(([key, cell]) => {
+      Object.entries(sheet.grid || {}).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         let colLabel = match[1];
@@ -299,10 +308,10 @@ export function useSpreadsheet() {
     setWorkbook(prev => {
       pushToHistory(prev);
       const nextWorkbook = { ...prev };
-      const sheet = prev[activeSheetName];
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
       const nextGrid: GridState = {};
 
-      Object.entries(sheet.grid).forEach(([key, cell]) => {
+      Object.entries(sheet.grid || {}).forEach(([key, cell]) => {
         const match = key.match(/^([A-Z]+)(\d+)$/);
         if (!match) return;
         const colLabel = match[1];
@@ -339,8 +348,8 @@ export function useSpreadsheet() {
 
     setWorkbook(prev => {
       pushToHistory(prev);
-      const sheet = prev[activeSheetName];
-      const nextGrid = { ...sheet.grid };
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
+      const nextGrid = { ...(sheet.grid || {}) };
 
       nextGrid[masterId] = {
         ...nextGrid[masterId] || { value: '', formula: '' },
@@ -371,8 +380,8 @@ export function useSpreadsheet() {
     const masterId = `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}`;
     
     setWorkbook(prev => {
-      const sheet = prev[activeSheetName];
-      const master = sheet.grid[masterId];
+      const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
+      const master = sheet.grid?.[masterId];
       if (!master || (!master.rowSpan && !master.colSpan)) return prev;
 
       pushToHistory(prev);
@@ -480,7 +489,7 @@ export function useSpreadsheet() {
         const importedGrid = parseCSV(content);
         pushToHistory(workbook);
         setWorkbook(prev => {
-          const sheet = prev[activeSheetName];
+          const sheet = prev[activeSheetName] || { grid: {}, charts: [] };
           const next = { ...prev, [activeSheetName]: { ...sheet, grid: importedGrid } };
           return reEvaluateWorkbook(next);
         });
