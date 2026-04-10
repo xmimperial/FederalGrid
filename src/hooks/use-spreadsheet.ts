@@ -678,9 +678,31 @@ export function useSpreadsheet() {
         break;
       case 'Backspace':
       case 'Delete':
-        if (userRole === 'editor' && !cell?.locked) {
+        if (userRole === 'editor' && !editingCell) {
           pushToHistory(workbook);
-          updateCell(row, col, { value: '', formula: '' });
+          if (selectionRange) {
+            const { start, end } = selectionRange;
+            const minRow = Math.min(start.row, end.row);
+            const maxRow = Math.max(start.row, end.row);
+            const minCol = Math.min(start.col, end.col);
+            const maxCol = Math.max(start.col, end.col);
+            
+            setWorkbook(prev => {
+              const sheet = prev[activeSheetName];
+              const nextGrid = { ...sheet.grid };
+              for (let r = minRow; r <= maxRow; r++) {
+                for (let c = minCol; c <= maxCol; c++) {
+                  const id = `${getColumnLabel(c)}${r + 1}`;
+                  if (!nextGrid[id]?.locked) {
+                    nextGrid[id] = { ...nextGrid[id], value: '', formula: '' };
+                  }
+                }
+              }
+              return reEvaluateWorkbook({ ...prev, [activeSheetName]: { ...sheet, grid: nextGrid } });
+            });
+          } else if (selectedCell) {
+            updateCell(row, col, { value: '', formula: '' });
+          }
         }
         break;
       case 'F2':
@@ -698,7 +720,7 @@ export function useSpreadsheet() {
         }
         break;
     }
-  }, [selectedCell, editingCell, rows, cols, grid, userRole, copy, paste, undo, redo, insertRow, deleteRow, updateCell, workbook, pushToHistory]);
+  }, [selectedCell, editingCell, selectionRange, rows, cols, grid, userRole, copy, paste, undo, redo, insertRow, deleteRow, updateCell, workbook, pushToHistory, activeSheetName, reEvaluateWorkbook]);
 
   return {
     workbook,
