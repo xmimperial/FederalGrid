@@ -642,19 +642,6 @@ export function useSpreadsheet() {
 
     const isNavigationKey = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter'].includes(e.key);
 
-    if (editingCell) {
-      if (isNavigationKey) {
-        e.preventDefault();
-        commitEdit();
-      } else if (e.key === 'Escape') {
-        setEditingCell(null);
-        setActiveEditValue('');
-        return;
-      } else {
-        return;
-      }
-    }
-
     const moveSelection = (nextRow: number, nextCol: number, shift: boolean) => {
       const nextPos = { row: nextRow, col: nextCol };
       if (shift) {
@@ -664,6 +651,29 @@ export function useSpreadsheet() {
         setSelectionRange({ start: nextPos, end: nextPos });
       }
     };
+
+    if (editingCell) {
+      if (isNavigationKey) {
+        e.preventDefault();
+        commitEdit();
+        
+        // Move selection based on key
+        if (e.key === 'ArrowUp') moveSelection(Math.max(0, row - 1), col, false);
+        else if (e.key === 'ArrowDown') moveSelection(Math.min(rows - 1, row + 1), col, false);
+        else if (e.key === 'ArrowLeft') moveSelection(row, Math.max(0, col - 1), false);
+        else if (e.key === 'ArrowRight') moveSelection(row, Math.min(cols - 1, col + 1), false);
+        else if (e.key === 'Enter') moveSelection(Math.min(rows - 1, row + 1), col, false);
+        else if (e.key === 'Tab') moveSelection(row, e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1), false);
+        
+        return;
+      } else if (e.key === 'Escape') {
+        setEditingCell(null);
+        setActiveEditValue('');
+        return;
+      } else {
+        return;
+      }
+    }
 
     if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === '+') {
       e.preventDefault();
