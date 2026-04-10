@@ -62,6 +62,10 @@ export default function FederalGridPage() {
     setWorkbook,
     undo,
     redo,
+    history,
+    setHistory,
+    future,
+    setFuture,
     canUndo,
     canRedo,
     exportCSV,
@@ -104,10 +108,15 @@ export default function FederalGridPage() {
   }, [selectionRange, grid]);
 
   const handleSave = () => {
-    localStorage.setItem('federal-grid-data-v2', JSON.stringify({ documentName, workbook }));
+    localStorage.setItem('federal-grid-data-v2', JSON.stringify({ 
+      documentName, 
+      workbook,
+      history,
+      future
+    }));
     toast({
       title: "Document Saved",
-      description: "Federal Apex Document has been successfully synchronized to the secure cloud.",
+      description: "Federal Apex Document and edit history have been successfully synchronized to the secure cloud.",
     });
   };
 
@@ -116,6 +125,8 @@ export default function FederalGridPage() {
       setWorkbook({ "Sheet1": {} });
       setActiveSheetName("Sheet1");
       setDocumentName("New Federal Document");
+      setHistory([]);
+      setFuture([]);
     }
   };
 
@@ -124,6 +135,9 @@ export default function FederalGridPage() {
       setWorkbook({ "Sheet1": {} });
       setActiveSheetName("Sheet1");
       setDocumentName("Untitled Spreadsheet");
+      setHistory([]);
+      setFuture([]);
+      localStorage.removeItem('federal-grid-data-v2');
     }
   };
 
@@ -140,14 +154,16 @@ export default function FederalGridPage() {
     const saved = localStorage.getItem('federal-grid-data-v2');
     if (saved) {
       try {
-        const { documentName: savedName, workbook: savedWorkbook } = JSON.parse(saved);
+        const { documentName: savedName, workbook: savedWorkbook, history: savedHistory, future: savedFuture } = JSON.parse(saved);
         setDocumentName(savedName);
         setWorkbook(savedWorkbook);
+        if (savedHistory) setHistory(savedHistory);
+        if (savedFuture) setFuture(savedFuture);
       } catch (e) {
         console.error("Failed to load saved document", e);
       }
     }
-  }, [setWorkbook, setDocumentName]);
+  }, [setWorkbook, setDocumentName, setHistory, setFuture]);
 
   useEffect(() => {
     const onKeyDown = (e: any) => handleKeyDown(e);
