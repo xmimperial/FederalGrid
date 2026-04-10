@@ -1,3 +1,4 @@
+
 "use client"
 
 import { useSpreadsheet } from '@/hooks/use-spreadsheet';
@@ -5,10 +6,10 @@ import { Toolbar } from '@/components/spreadsheet/Toolbar';
 import { FormulaBar } from '@/components/spreadsheet/FormulaBar';
 import { Cell } from '@/components/spreadsheet/Cell';
 import { ChartSection } from '@/components/spreadsheet/ChartSection';
-import { getColumnLabel, isCellInRange } from '@/lib/spreadsheet-engine';
-import { useEffect, useMemo, useState } from 'react';
+import { getColumnLabel, isCellInRange, WorkbookState } from '@/lib/spreadsheet-engine';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { useToast } from '@/hooks/use-toast';
-import { Plus, X, LayoutGrid, Check, MessageSquarePlus, Printer } from 'lucide-react';
+import { Plus, X, LayoutGrid, Check, MessageSquarePlus, History, RotateCcw, Save } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   Menubar,
@@ -20,6 +21,22 @@ import {
   MenubarTrigger,
 } from "@/components/ui/menubar";
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { ScrollArea } from '@/components/ui/scroll-area';
+
+interface SavedVersion {
+  timestamp: number;
+  name: string;
+  data: WorkbookState;
+}
 
 export default function FederalGridPage() {
   const {
@@ -78,6 +95,10 @@ export default function FederalGridPage() {
 
   const { toast } = useToast();
   const [renamingSheet, setRenamingSheet] = useState<string | null>(null);
+  const [lastSaved, setLastSaved] = useState<number | null>(null);
+  const [versions, setVersions] = useState<SavedVersion[]>([]);
+  const [isVersionDialogOpen, setIsVersionDialogOpen] = useState(false);
+  const autosaveTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   // Safely access grid with fallbacks
   const activeCellId = selectedCell ? `${getColumnLabel(selectedCell.col)}${selectedCell.row + 1}` : '';
@@ -108,17 +129,42 @@ export default function FederalGridPage() {
     };
   }, [selectionRange, grid]);
 
-  const handleSave = () => {
-    localStorage.setItem('federal-grid-data-v2', JSON.stringify({ 
+  const handleSave = (isAutosave = false) => {
+    const timestamp = Date.now();
+    const payload = { 
       documentName, 
       workbook,
       history,
-      future
-    }));
-    toast({
-      title: "Document Saved",
-      description: "Federal Apex Document, charts, and edit history have been successfully synchronized to the secure cloud.",
-    });
+      future,
+      lastSaved: timestamp,
+      versions: isAutosave ? versions : [
+        { timestamp, name: `Manual Save: ${documentName}`, data: JSON.parse(JSON.stringify(workbook)) },
+        ...versions.slice(0, 9)
+      ]
+    };
+
+    localStorage.setItem('federal-grid-data-v2', JSON.stringify(payload));
+    setLastSaved(timestamp);
+    if (!isAutosave) {
+      setVersions(payload.versions);
+      toast({
+        title: "Document Saved",
+        description: "Federal Apex Document and history have been successfully synchronized.",
+      });
+    }
+  };
+
+  const handleRestoreVersion = (version: SavedVersion) => {
+    if (confirm(`Restore to version from ${new Date(version.timestamp).toLocaleString()}? Unsaved changes will be lost.`)) {
+      setWorkbook(version.data);
+      setHistory([]);
+      setFuture([]);
+      setIsVersionDialogOpen(false);
+      toast({
+        title: "Version Restored",
+        description: "The document has been reverted to the selected state.",
+      });
+    }
   };
 
   const handleNew = () => {
@@ -155,15 +201,39 @@ export default function FederalGridPage() {
     window.print();
   };
 
+  // Debounced Autosave
+  useEffect(() => {
+    if (userRole === 'viewer') return;
+    
+    if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    
+    autosaveTimerRef.current = setTimeout(() => {
+      handleSave(true);
+    }, 3000);
+
+    return () => {
+      if (autosaveTimerRef.current) clearTimeout(autosaveTimerRef.current);
+    };
+  }, [workbook, documentName]);
+
   useEffect(() => {
     const saved = localStorage.getItem('federal-grid-data-v2');
     if (saved) {
       try {
-        const { documentName: savedName, workbook: savedWorkbook, history: savedHistory, future: savedFuture } = JSON.parse(saved);
+        const { 
+          documentName: savedName, 
+          workbook: savedWorkbook, 
+          history: savedHistory, 
+          future: savedFuture,
+          lastSaved: savedTime,
+          versions: savedVersions
+        } = JSON.parse(saved);
         setDocumentName(savedName || "Untitled Federal Document");
         setWorkbook(savedWorkbook || { "Sheet1": { grid: {}, charts: [] } });
         if (savedHistory) setHistory(savedHistory);
         if (savedFuture) setFuture(savedFuture);
+        if (savedTime) setLastSaved(savedTime);
+        if (savedVersions) setVersions(savedVersions);
       } catch (e) {
         console.error("Failed to load saved document", e);
       }
@@ -189,7 +259,11 @@ export default function FederalGridPage() {
             <MenubarTrigger className="text-xs h-7">File</MenubarTrigger>
             <MenubarContent>
               <MenubarItem onClick={handleNew} disabled={userRole === 'viewer'}>New <MenubarShortcut>⌘N</MenubarShortcut></MenubarItem>
-              <MenubarItem onClick={handleSave} disabled={userRole === 'viewer'}>Save <MenubarShortcut>⌘S</MenubarShortcut></MenubarItem>
+              <MenubarItem onClick={() => handleSave()} disabled={userRole === 'viewer'}>Save <MenubarShortcut>⌘S</MenubarShortcut></MenubarItem>
+              <MenubarSeparator />
+              <MenubarItem onClick={() => setIsVersionDialogOpen(true)}>
+                <History className="h-4 w-4 mr-2" /> Version History
+              </MenubarItem>
               <MenubarSeparator />
               <MenubarItem onClick={handlePrint}>Print <MenubarShortcut>⌘P</MenubarShortcut></MenubarItem>
               <MenubarSeparator />
@@ -234,7 +308,7 @@ export default function FederalGridPage() {
         <Toolbar 
           sheetName={documentName}
           onSheetNameChange={setDocumentName}
-          onSave={handleSave}
+          onSave={() => handleSave()}
           onNew={handleNew}
           onDelete={handleDelete}
           onUndo={undo}
@@ -319,7 +393,6 @@ export default function FederalGridPage() {
                 
                 {Array.from({ length: cols }).map((_, c) => {
                   const id = `${getColumnLabel(c)}${r + 1}`;
-                  // Use optional chaining for safe access to grid
                   const data = grid?.[id] || { value: '', formula: '' };
                   
                   if (data.mergedInto) return null;
@@ -425,7 +498,10 @@ export default function FederalGridPage() {
             <div className={`h-2 w-2 rounded-full ${userRole === 'editor' ? 'bg-green-500' : 'bg-amber-500'} animate-pulse`} />
             {userRole === 'editor' ? 'Full Access' : 'Read Only Mode'}
           </span>
-          <span>federal apex shop Online Suite</span>
+          <span className="flex items-center gap-1">
+            <Save className="h-3 w-3" />
+            {lastSaved ? `Autosaved at ${new Date(lastSaved).toLocaleTimeString()}` : 'Syncing...'}
+          </span>
         </div>
         <div className="flex items-center gap-4">
           <span>{rows} Rows x {cols} Columns {filterQuery && `(Filtered: ${visibleRows.length} shown)`}</span>
@@ -439,6 +515,47 @@ export default function FederalGridPage() {
           )}
         </div>
       </div>
+
+      <Dialog open={isVersionDialogOpen} onOpenChange={setIsVersionDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <History className="h-5 w-5" /> Version History
+            </DialogTitle>
+            <DialogDescription>
+              Recover previously saved states of your document. Snapshots are captured periodically.
+            </DialogDescription>
+          </DialogHeader>
+          <ScrollArea className="max-h-[300px] mt-4">
+            <div className="flex flex-col gap-2 p-1">
+              {versions.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground text-sm">
+                  No previous versions found.
+                </div>
+              ) : (
+                versions.map((v, i) => (
+                  <div key={v.timestamp} className="flex items-center justify-between p-3 rounded-lg border bg-muted/30 hover:bg-muted/50 transition-colors">
+                    <div className="flex flex-col">
+                      <span className="text-sm font-semibold">{v.name}</span>
+                      <span className="text-[10px] text-muted-foreground">
+                        {new Date(v.timestamp).toLocaleString()}
+                        {i === 0 && " (Latest)"}
+                      </span>
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => handleRestoreVersion(v)} className="h-8 gap-1">
+                      <RotateCcw className="h-3 w-3" /> Restore
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          </ScrollArea>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setIsVersionDialogOpen(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
+
