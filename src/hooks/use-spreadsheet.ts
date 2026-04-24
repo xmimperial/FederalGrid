@@ -162,12 +162,6 @@ export function useSpreadsheet() {
         }
       }
 
-      if (updated.type === 'number' && isNaN(parseFloat(updated.value)) && !updated.formula) {
-        updated.value = '0';
-      } else if (updated.type === 'checkbox' && updated.value !== 'true' && updated.value !== 'false') {
-        updated.value = 'false';
-      }
-
       const nextWorkbook = { 
         ...prevWorkbook, 
         [activeSheetName]: { ...sheet, grid: { ...sheet.grid, [cellId]: updated } } 
@@ -638,9 +632,7 @@ export function useSpreadsheet() {
     if (!selectedCell) return;
     const { row, col } = selectedCell;
     const cellId = `${getColumnLabel(col)}${row + 1}`;
-    const cell = grid[cellId];
-
-    const isNavigationKey = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab', 'Enter'].includes(e.key);
+    const cell = grid?.[cellId] || { value: '', formula: '' };
 
     const moveSelection = (nextRow: number, nextCol: number, shift: boolean) => {
       const nextPos = { row: nextRow, col: nextCol };
@@ -652,45 +644,12 @@ export function useSpreadsheet() {
       }
     };
 
-    if (editingCell) {
-      if (isNavigationKey) {
-        e.preventDefault();
-        commitEdit();
-        
-        // Move selection based on key
-        if (e.key === 'ArrowUp') moveSelection(Math.max(0, row - 1), col, false);
-        else if (e.key === 'ArrowDown') moveSelection(Math.min(rows - 1, row + 1), col, false);
-        else if (e.key === 'ArrowLeft') moveSelection(row, Math.max(0, col - 1), false);
-        else if (e.key === 'ArrowRight') moveSelection(row, Math.min(cols - 1, col + 1), false);
-        else if (e.key === 'Enter') moveSelection(Math.min(rows - 1, row + 1), col, false);
-        else if (e.key === 'Tab') moveSelection(row, e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1), false);
-        
-        return;
-      } else if (e.key === 'Escape') {
-        setEditingCell(null);
-        setActiveEditValue('');
-        return;
-      } else {
-        return;
-      }
-    }
-
-    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === '+') {
-      e.preventDefault();
-      insertRow(row + 1);
-      return;
-    }
-    if ((e.ctrlKey || e.metaKey) && e.key === '-') {
-      e.preventDefault();
-      deleteRow(row + 1);
-      return;
-    }
-
     switch (e.key) {
       case 'ArrowUp': 
         e.preventDefault(); 
+        if (editingCell) commitEdit();
         if (e.ctrlKey || e.metaKey) {
-          const bound = findDataBoundary(grid, row, col, 'up', rows, cols);
+          const bound = findDataBoundary(grid || {}, row, col, 'up', rows, cols);
           moveSelection(bound.row, bound.col, e.shiftKey);
         } else {
           moveSelection(Math.max(0, row - 1), col, e.shiftKey); 
@@ -698,8 +657,9 @@ export function useSpreadsheet() {
         break;
       case 'ArrowDown': 
         e.preventDefault(); 
+        if (editingCell) commitEdit();
         if (e.ctrlKey || e.metaKey) {
-          const bound = findDataBoundary(grid, row, col, 'down', rows, cols);
+          const bound = findDataBoundary(grid || {}, row, col, 'down', rows, cols);
           moveSelection(bound.row, bound.col, e.shiftKey);
         } else {
           moveSelection(Math.min(rows - 1, row + 1), col, e.shiftKey); 
@@ -707,8 +667,9 @@ export function useSpreadsheet() {
         break;
       case 'ArrowLeft': 
         e.preventDefault(); 
+        if (editingCell) commitEdit();
         if (e.ctrlKey || e.metaKey) {
-          const bound = findDataBoundary(grid, row, col, 'left', rows, cols);
+          const bound = findDataBoundary(grid || {}, row, col, 'left', rows, cols);
           moveSelection(bound.row, bound.col, e.shiftKey);
         } else {
           moveSelection(row, Math.max(0, col - 1), e.shiftKey); 
@@ -716,26 +677,29 @@ export function useSpreadsheet() {
         break;
       case 'ArrowRight': 
         e.preventDefault(); 
+        if (editingCell) commitEdit();
         if (e.ctrlKey || e.metaKey) {
-          const bound = findDataBoundary(grid, row, col, 'right', rows, cols);
+          const bound = findDataBoundary(grid || {}, row, col, 'right', rows, cols);
           moveSelection(bound.row, bound.col, e.shiftKey);
         } else {
           moveSelection(row, Math.min(cols - 1, col + 1), e.shiftKey); 
         }
         break;
       case 'Enter': 
-        if (userRole === 'editor' && !cell?.locked) {
+        if (userRole === 'editor') {
           e.preventDefault(); 
-          if (!editingCell) {
-            startEditing(selectedCell);
-          } else {
+          if (editingCell) {
+            commitEdit();
             const nextRow = Math.min(rows - 1, row + 1);
             moveSelection(nextRow, col, false);
+          } else if (!cell.locked) {
+            startEditing(selectedCell);
           }
         }
         break;
       case 'Tab': 
         e.preventDefault();
+        if (editingCell) commitEdit();
         const nextColTab = e.shiftKey ? Math.max(0, col - 1) : Math.min(cols - 1, col + 1);
         moveSelection(row, nextColTab, false);
         break;
@@ -769,13 +733,20 @@ export function useSpreadsheet() {
         }
         break;
       case 'F2':
-        if (userRole === 'editor' && !cell?.locked) {
+        if (userRole === 'editor' && !cell.locked) {
           e.preventDefault();
           startEditing(selectedCell);
         }
         break;
+      case 'Escape':
+        if (editingCell) {
+          e.preventDefault();
+          setEditingCell(null);
+          setActiveEditValue('');
+        }
+        break;
       default:
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && userRole === 'editor' && !cell?.locked) {
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && userRole === 'editor' && !cell.locked) {
           startEditing(selectedCell, e.key);
         }
         break;
